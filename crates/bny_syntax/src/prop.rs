@@ -3,7 +3,7 @@
 
 //! Syntax document
 
-use miette::SourceSpan;
+use bny_diag::Span;
 
 use crate::{ProcessedValue, StringId};
 
@@ -12,9 +12,9 @@ use crate::{ProcessedValue, StringId};
 pub struct BnyProperty {
     pub(super) name: StringId,
     pub(super) value: ProcessedValue,
-    pub(super) name_span: SourceSpan,
-    pub(super) value_span: SourceSpan,
-    pub(super) span: SourceSpan,
+    pub(super) name_span: Span,
+    pub(super) value_span: Span,
+    pub(super) span: Span,
 }
 
 impl BnyProperty {
@@ -29,17 +29,17 @@ impl BnyProperty {
     }
 
     /// Return span for the whole property pair
-    pub fn span(&self) -> SourceSpan {
+    pub fn span(&self) -> Span {
         self.span
     }
 
     /// Return span for the identifier itself
-    pub fn name_span(&self) -> SourceSpan {
+    pub fn name_span(&self) -> Span {
         self.name_span
     }
 
     /// Return span for the value itself
-    pub fn value_span(&self) -> SourceSpan {
+    pub fn value_span(&self) -> Span {
         self.value_span
     }
 }

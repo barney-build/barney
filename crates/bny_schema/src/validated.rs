@@ -24,7 +24,7 @@ use crate::{
     registry::LinkedSchemaRegistry,
     spec::RuleSpec,
 };
-use bny_diag::DiagnosticSink;
+use bny_diag::{DiagnosticSink, Severity};
 use bny_slots::{Block, LinkedSlotStorage, SlotStorage};
 use bny_syntax::{BnyArgumentRef, BnyInterner, BnyNodeRef, BnyPropertyRef, BnyTree};
 use indextree::{Arena, NodeId};
@@ -382,7 +382,7 @@ impl<'a> ValidatedDocument<'a> {
                         let mapped = argument_matches.iter(node.args, arg.local_index).count();
                         if mapped < 1 {
                             let id = sink.insert(
-                                miette::Severity::Error,
+                                Severity::Error,
                                 &format!("Missing argument {}", arg.local_index),
                                 Some(&format!(
                                     "Provide argument `{}` on the `{}` node",
@@ -402,7 +402,7 @@ impl<'a> ValidatedDocument<'a> {
                             let id = node_spec.id.map(|s| intern.resolve(s)).unwrap_or_default();
                             let prop_id = prop.id.map(|p| intern.resolve(p)).unwrap_or_default();
                             let id = sink.insert(
-                                miette::Severity::Error,
+                                Severity::Error,
                                 &format!("Missing required property {prop_id} on {id}"),
                                 None,
                             );

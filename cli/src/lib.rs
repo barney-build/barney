@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Ikey Doherty
 // SPDX-License-Identifier: MPL-2.0
 
+use thiserror::Error;
+
 pub mod build;
 
 // TODO: Add proper codes for our app xD
@@ -15,4 +17,10 @@ impl From<ExitCode> for i32 {
     fn from(val: ExitCode) -> Self {
         val as i32
     }
+}
+
+#[derive(Debug, Error)]
+pub enum AppError {
+    #[error(transparent)]
+    Build(#[from] build::Error),
 }

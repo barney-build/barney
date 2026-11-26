@@ -6,7 +6,6 @@
 mod arg;
 pub use arg::BnyArgument;
 mod prop;
-use miette::Diagnostic;
 pub use prop::BnyProperty;
 
 mod interner;
@@ -24,9 +23,8 @@ pub use value::ProcessedValue;
 mod symbol;
 pub use symbol::*;
 
-#[derive(Debug, Error, Diagnostic)]
+#[derive(Debug, Error)]
 pub enum Error {
-    #[diagnostic(transparent)]
     #[error(transparent)]
     Kdl(#[from] kdl::KdlError),
 }

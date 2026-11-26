@@ -4,7 +4,7 @@
 use std::{path::PathBuf, process};
 
 use clap::{Parser, Subcommand};
-use cli::build;
+use cli::{AppError, build};
 use tokio::runtime;
 
 #[derive(Parser)]
@@ -37,11 +37,11 @@ fn main() {
 async fn priv_async_main() {
     let cli = CliEntry::parse();
 
-    let result = match &cli.command {
+    let result: Result<(), AppError> = match &cli.command {
         // handle build command
         Commands::Build { path } => {
             let path = path.clone().unwrap_or(PathBuf::from("bootstrap.kdl"));
-            build::run_command(&path).await
+            build::run_command(&path).await.map_err(Into::into)
         }
     };
 

@@ -3,11 +3,11 @@
 
 //! Syntax document
 
+use bny_diag::Span;
 use indextree::{Arena, NodeId};
 use kdl::KdlNode;
-use miette::{Diagnostic, SourceSpan};
 
-use crate::{BnyArgument, BnyInterner, BnyProperty, BnySpec, Error, ProcessedValue, StringId};
+use crate::{BnyArgument, BnyInterner, BnyProperty, BnySpec, ProcessedValue, StringId};
 
 /// Internal node storage within the BnyTree arena
 #[derive(Debug)]
@@ -16,7 +16,7 @@ pub(super) struct BnyNode {
     pub(super) tag: Option<StringId>,
     pub(super) args: Option<NodeId>,
     pub(super) props: Option<NodeId>,
-    pub(super) span: SourceSpan,
+    pub(super) span: Span,
 }
 
 impl<'a> BnyNode {
@@ -35,7 +35,7 @@ impl<'a> BnyNode {
             tag,
             args,
             props,
-            span: raw.span(),
+            span: raw.span().into(),
         }
     }
 }
@@ -48,13 +48,11 @@ impl<'a> BnyNode {
 pub struct BnyTree<'a> {
     pub(super) spec: &'a BnySpec,
     pub(super) arena: Arena<BnyNode>,
-    pub(super) span: SourceSpan,
+    pub(super) span: Span,
 
     // all arguments
     pub(super) args: Arena<BnyArgument>,
     pub(super) props: Arena<BnyProperty>,
-
-    pub(super) diagnostics: Vec<Error>,
 }
 
 /// Public contextual view of a node
@@ -81,7 +79,7 @@ impl BnyPropertyRef {
         tree.props[self.id].get().name
     }
 
-    pub fn name_span<'a>(&'a self, tree: &'a BnyTree) -> SourceSpan {
+    pub fn name_span<'a>(&'a self, tree: &'a BnyTree) -> Span {
         tree.props[self.id].get().name_span
     }
 
@@ -89,13 +87,13 @@ impl BnyPropertyRef {
         &tree.props[self.id].get().value
     }
 
-    pub fn value_span(&self, tree: &BnyTree) -> SourceSpan {
+    pub fn value_span(&self, tree: &BnyTree) -> Span {
         tree.props[self.id].get().value_span
     }
 }
 
 impl BnyArgumentRef {
-    pub fn span(&self, tree: &BnyTree) -> SourceSpan {
+    pub fn span(&self, tree: &BnyTree) -> Span {
         tree.args[self.id].get().span()
     }
 
@@ -143,28 +141,14 @@ impl BnyNodeRef {
     }
 
     /// Returns node span
-    pub fn span(&self, tree: &BnyTree) -> SourceSpan {
+    pub fn span(&self, tree: &BnyTree) -> Span {
         tree.arena[self.id].get().span
     }
 }
 
 impl<'a> BnyTree<'a> {
-    /// Returns true if the result means we've got legal parsing,
-    /// ie diagnostics are non fatal
-    pub fn is_valid(&self) -> bool {
-        self.diagnostics
-            .iter()
-            .find(|f| matches!(f.severity(), Some(miette::Severity::Error)))
-            .is_none()
-    }
-
-    /// Access the diagnostics
-    pub fn diagnostics(&self) -> &[Error] {
-        self.diagnostics.iter().as_slice()
-    }
-
     /// Complete source span
-    pub fn span(&self) -> SourceSpan {
+    pub fn span(&self) -> Span {
         self.span
     }
 
@@ -187,6 +171,7 @@ impl<'a> BnyTree<'a> {
 
 #[cfg(test)]
 mod tests {
+    use bny_diag::DiagnosticSink;
     use itertools::Itertools;
 
     use crate::{BnyInterner, BnySpec};
@@ -201,10 +186,9 @@ mod tests {
 "#;
 
         let doc = BnySpec::new(&input);
+        let mut diag = DiagnosticSink::new();
         let mut it = BnyInterner::default();
-        let res = doc.process(&mut it);
-        assert_eq!(res.diagnostics.len(), 0);
-        assert!(res.is_valid());
+        let res = doc.process(&mut diag, &mut it);
 
         let nodes = res.nodes().collect_vec();
         let root = nodes.get(0).expect("no root of document");

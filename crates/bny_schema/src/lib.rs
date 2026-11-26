@@ -194,10 +194,10 @@ mod tests {
 
             }
             "#;
-        let spec = BnySpec::new(test_doc);
-        let tree = spec.process(&mut intern);
-
         let mut sink = DiagnosticSink::new();
+        let spec = BnySpec::new(test_doc);
+        let tree = spec.process(&mut sink, &mut intern);
+
         let valid = linked.validate(&tree, &intern, &mut sink);
         let build = valid
             .nodes(RecipeKeys::Build)

@@ -3,17 +3,19 @@
 
 //! Build queue entry point for Barney CLI
 
-use std::path::Path;
+use std::{io, path::Path};
 
-use miette::{Context, IntoDiagnostic};
+use thiserror::Error;
 
+#[derive(Debug, Error)]
+pub enum Error {
+    #[error("could not load configuration file: {0}")]
+    ConfigurationFile(io::Error),
+}
 // Load bootstrap config, handle emission of miette report if needed
-pub async fn run_command(path: &Path) -> Result<(), miette::Report> {
+pub async fn run_command(path: &Path) -> Result<(), Error> {
     // Ensure we have a real path firstly!
-    let _path = path
-        .canonicalize()
-        .into_diagnostic()
-        .wrap_err_with(|| format!("Failed to resolve path: {path:?}"))?;
+    let _path = path.canonicalize().map_err(Error::ConfigurationFile)?;
 
     eprintln!("Not yet implemented");
     Ok(())

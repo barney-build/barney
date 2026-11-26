@@ -11,4 +11,3 @@ bny_syntax = { path = "../bny_syntax" }
 indextree.workspace = true
 itertools.workspace = true
 thiserror.workspace = true
-miette.workspace = true

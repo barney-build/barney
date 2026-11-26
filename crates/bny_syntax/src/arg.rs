@@ -3,7 +3,7 @@
 
 //! Syntax document
 
-use miette::SourceSpan;
+use bny_diag::Span;
 
 use crate::ProcessedValue;
 
@@ -11,7 +11,7 @@ use crate::ProcessedValue;
 #[derive(Debug)]
 pub struct BnyArgument {
     pub(super) value: ProcessedValue,
-    pub(super) span: SourceSpan,
+    pub(super) span: Span,
 }
 
 impl BnyArgument {
@@ -20,7 +20,7 @@ impl BnyArgument {
         &self.value
     }
 
-    pub fn span(&self) -> SourceSpan {
+    pub fn span(&self) -> Span {
         self.span
     }
 }

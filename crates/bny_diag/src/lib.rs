@@ -4,6 +4,84 @@
 //! bny_diag: Diagnostics + sink
 
 mod diagnostic;
+use std::fmt::Display;
+
 pub use diagnostic::*;
 mod sink;
 pub use sink::*;
+
+// Severity level
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Severity {
+    Warning,
+    Advice,
+
+    #[default]
+    Error,
+}
+
+impl Display for Severity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let s = match self {
+            Self::Warning => "warning",
+            Self::Advice => "advice",
+            Self::Error => "error",
+        };
+        f.write_str(s)
+    }
+}
+
+/// A source span
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Span(pub (usize, usize));
+
+impl Span {
+    /// Offset for this source span
+    pub fn offset(&self) -> usize {
+        self.0.0
+    }
+
+    /// End of the span
+    pub fn end(&self) -> usize {
+        self.0.1
+    }
+
+    /// Length of the source span
+    pub fn len(&self) -> usize {
+        self.0.1 - self.0.0
+    }
+
+    /// Returns true if this is an empty span
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+impl From<(usize, usize)> for Span {
+    fn from(value: (usize, usize)) -> Self {
+        Self(value)
+    }
+}
+
+// MIETTE HELPERS
+impl From<miette::SourceSpan> for Span {
+    fn from(value: miette::SourceSpan) -> Self {
+        Self((value.offset(), value.offset() + value.len()))
+    }
+}
+
+impl From<Span> for miette::SourceSpan {
+    fn from(value: Span) -> Self {
+        Self::from(value.0)
+    }
+}
+
+impl From<Severity> for miette::Severity {
+    fn from(value: Severity) -> Self {
+        match value {
+            Severity::Warning => miette::Severity::Warning,
+            Severity::Advice => miette::Severity::Advice,
+            Severity::Error => miette::Severity::Error,
+        }
+    }
+}

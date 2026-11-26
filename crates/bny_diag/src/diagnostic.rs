@@ -6,7 +6,7 @@
 use std::{error::Error, fmt::Display, range::Range};
 
 use bny_slots::Block;
-use miette::{Diagnostic, LabeledSpan, Severity};
+use miette::{Diagnostic, LabeledSpan};
 
 use crate::{DiagnosticId, DiagnosticSink};
 
@@ -30,10 +30,11 @@ impl BnyDiagnosticRef {
                 .enumerate()
                 .map(|(index, label)| {
                     let label_span = sink.intern.resolve(&label.text).to_owned();
+                    let conv: miette::SourceSpan = label.span.into();
                     if index == 0 {
-                        LabeledSpan::new_primary_with_span(Some(label_span), label.span)
+                        LabeledSpan::new_primary_with_span(Some(label_span), conv)
                     } else {
-                        LabeledSpan::new_with_span(Some(label_span), label.span)
+                        LabeledSpan::new_with_span(Some(label_span), conv)
                     }
                 })
                 .collect::<Vec<_>>()
@@ -42,7 +43,7 @@ impl BnyDiagnosticRef {
         };
         BnyDiagnosticMiette {
             message: sink.intern.resolve(&us.message).to_owned(),
-            severity: us.severity,
+            severity: us.severity.into(),
             labels,
             help: us.help.map(|h| sink.intern.resolve(&h).to_owned()),
         }
@@ -52,7 +53,7 @@ impl BnyDiagnosticRef {
 #[derive(Debug)]
 pub struct BnyDiagnosticMiette {
     message: String,
-    severity: Severity,
+    severity: miette::Severity,
     labels: Vec<LabeledSpan>,
     help: Option<String>,
 }

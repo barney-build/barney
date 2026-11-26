@@ -3,11 +3,9 @@
 
 //! Syntax document
 
-use std::vec;
-
+use bny_diag::DiagnosticSink;
 use indextree::{Arena, NodeId};
 use kdl::{KdlDocument, KdlNode};
-use miette::{SourceOffset, SourceSpan};
 
 use crate::{BnyArgument, BnyProperty, BnyTree, interner::BnyInterner, tree::BnyNode};
 
@@ -49,9 +47,9 @@ impl<'a> BnySpec {
                     let prop = BnyProperty {
                         name: intern.intern(name.value()),
                         value: entry.value().into(),
-                        span: entry.span(),
-                        name_span: name.span(),
-                        value_span: entry.span(),
+                        span: entry.span().into(),
+                        name_span: name.span().into(),
+                        value_span: entry.span().into(),
                     };
                     props_id = match props_id {
                         Some(id) => Some(id.insert_after_value(prop, props)),
@@ -67,7 +65,7 @@ impl<'a> BnySpec {
                 None => {
                     let arg = BnyArgument {
                         value: entry.value().into(),
-                        span: entry.span(),
+                        span: entry.span().into(),
                     };
                     args_id = match args_id {
                         Some(id) => Some(id.insert_after_value(arg, args)),
@@ -93,21 +91,22 @@ impl<'a> BnySpec {
     /// Return all processed nodes and any diagnostics from our
     /// own pass
     /// Mutability is required for string interning
-    pub fn process(&'a self, intern: &mut BnyInterner) -> BnyTree<'a> {
+    pub fn process(&'a self, sink: &mut DiagnosticSink, intern: &mut BnyInterner) -> BnyTree<'a> {
         let mut arena = Arena::new();
         let mut args = Arena::new();
         let mut props = Arena::new();
 
+        // TODO: convert to bnydiag
         let doc = match KdlDocument::parse_v2(&self.contents) {
             Ok(d) => d,
             Err(e) => {
+                sink.insert_error(e, None);
                 return BnyTree {
                     spec: self,
-                    span: SourceSpan::new(SourceOffset::from_location(&self.contents, 0, 0), 0),
+                    span: (0, 0).into(),
                     arena,
                     args,
                     props,
-                    diagnostics: vec![e.into()],
                 };
             }
         };
@@ -128,11 +127,10 @@ impl<'a> BnySpec {
         }
         BnyTree {
             spec: self,
-            span,
+            span: span.into(),
             arena,
             args,
             props,
-            diagnostics: vec![],
         }
     }
 }

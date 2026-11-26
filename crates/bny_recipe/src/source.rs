@@ -104,7 +104,6 @@ mod tests {
     use bny_diag::DiagnosticSink;
     use bny_schema::{BnySchema, SchemaRegistry};
     use bny_syntax::{BnyInterner, BnySpec};
-    use miette::NamedSource;
 
     use crate::source::{
         SCHEMA,
@@ -143,15 +142,8 @@ mod tests {
             .expect("failed to link registry");
 
         let spec = BnySpec::new(bny_file);
-        let tree = spec.process(&mut interner);
+        let tree = spec.process(&mut sink, &mut interner);
         let validated = linked.validate(&tree, &interner, &mut sink);
-        for blah in sink.iter() {
-            eprintln!(
-                "report = {:?}",
-                miette::Report::new(blah.as_miette(&sink))
-                    .with_source_code(NamedSource::new("recipe.bny", bny_file).with_language("C"))
-            );
-        }
         assert_eq!(sink.errors(), false, "Should not have any errors");
 
         let recipe = validated

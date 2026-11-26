@@ -7,9 +7,8 @@ use std::{error::Error, range::Range};
 
 use bny_slots::{Block, LinkedSlotStorage, SlotStorage};
 use lasso::{Rodeo, Spur};
-use miette::{Severity, SourceSpan};
 
-use crate::BnyDiagnosticRef;
+use crate::{BnyDiagnosticRef, Severity, Span};
 
 #[derive(Debug, Default)]
 pub(crate) struct BnyDiag {
@@ -22,7 +21,7 @@ pub(crate) struct BnyDiag {
 #[derive(Debug)]
 pub(crate) struct BnyLabel {
     pub(crate) text: Spur,
-    pub(crate) span: SourceSpan,
+    pub(crate) span: Span,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -72,7 +71,7 @@ impl DiagnosticSink {
     }
 
     // First span is the primary label, everything else is secondary
-    pub fn push_span(&mut self, id: DiagnosticId, span: SourceSpan, label: &str) {
+    pub fn push_span(&mut self, id: DiagnosticId, span: Span, label: &str) {
         let diag = self.diagnostics.get_mut(id.0.0.start);
         let label = BnyLabel {
             text: self.intern.get_or_intern(label),
