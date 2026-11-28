@@ -19,9 +19,19 @@ pub(crate) struct BnyDiag {
 }
 
 #[derive(Debug)]
-pub(crate) struct BnyLabel {
+pub struct BnyLabel {
     pub(crate) text: Spur,
     pub(crate) span: Span,
+}
+
+impl BnyLabel {
+    pub fn span(&self) -> Span {
+        self.span
+    }
+
+    pub fn message<'a>(&'a self, sink: &'a DiagnosticSink) -> &'a str {
+        sink.intern.resolve(&self.text)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -139,7 +149,6 @@ impl Default for DiagnosticSink {
 #[cfg(test)]
 mod tests {
     use crate::DiagnosticSink;
-    use miette::NamedSource;
     use thiserror::Error;
 
     #[derive(Debug, Error)]
@@ -153,15 +162,5 @@ mod tests {
         let mut sink = DiagnosticSink::new();
         let id = sink.insert_error(FakeError::Main, Some("you should try harder"));
         sink.push_span(id, (0, 4).into(), "This is the word this");
-
-        let diag = sink.get(id);
-        let source = r#"this { is "my" source
-#include "stdio.h"
-code nyaha }
-        "#;
-        let report = miette::Report::from(diag.as_miette(&sink))
-            .with_source_code(NamedSource::new("test.kdl", source).with_language("C"));
-
-        eprintln!("{:?}", report);
     }
 }
