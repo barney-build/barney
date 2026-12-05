@@ -15,16 +15,18 @@ mod props;
 use std::collections::VecDeque;
 
 use crate::argument::ArgumentKind;
-use crate::diagnostics::{SchemaDiagnostic, reporting};
+use crate::diagnostics::SchemaDiagnostic;
 use crate::validated::node::ValidationResult;
-use crate::{AsBnyValueType, AsOptionalBnyValueType};
+use crate::{
+    ArgumentDiagnostic, AsBnyValueType, AsOptionalBnyValueType, NodeDiagnostic, PropertyDiagnostic,
+};
 use crate::{
     BnySchema, SchemaIndex, SchemaKey,
     compiled::{BindingReference, BnyRuleRef},
     registry::LinkedSchemaRegistry,
     spec::RuleSpec,
 };
-use bny_diag::{DiagnosticSink, Severity};
+use bny_diag::{BnyDiagnosticSink, Severity};
 use bny_slots::{Block, LinkedSlotStorage, SlotStorage};
 use bny_syntax::{BnyArgumentRef, BnyInterner, BnyNodeRef, BnyPropertyRef, BnyTree};
 use indextree::{Arena, NodeId};
@@ -186,7 +188,7 @@ impl<'a> ValidatedDocument<'a> {
         registry: &'a LinkedSchemaRegistry,
         tree: &'a BnyTree<'a>,
         intern: &'a BnyInterner,
-        sink: &mut DiagnosticSink,
+        sink: &mut impl BnyDiagnosticSink<SchemaDiagnostic>,
     ) -> Self {
         // Initial queue of root level rules + nodes
         let mut work_queue: VecDeque<ValidationFrame> = VecDeque::new();
@@ -318,18 +320,16 @@ impl<'a> ValidatedDocument<'a> {
                     if resolved.is_empty() {
                         continue;
                     }
-                    let id = sink.insert_error(
-                        SchemaDiagnostic::IllegalNode {
-                            id: intern.resolve(frame.node.name(tree)).to_string(),
-                        },
-                        Some("The symbol you provided isn't a valid identifier in this particular node."),
+
+                    // TODO: Highlight the actual *node name* not the whole node
+                    let id = sink.push(
+                        Severity::Error,
+                        SchemaDiagnostic::Node(NodeDiagnostic::InvalidId {
+                            id: frame.node.name(tree),
+                        }),
+                        frame.node.span(tree),
                     );
-                    // Ensure we have the whole node in view
-                    if let Some(parent) = frame.arena_base {
-                        let parent_node = arena[parent.0].get();
-                        sink.push_span(id, parent_node.node.span(tree), reporting::IN_HERE);
-                    }
-                    sink.push_span(id, frame.node.span(tree), reporting::ILLEGAL_NAME);
+                    sink.push_span(id, frame.node.span(tree));
                 }
             }
         }
@@ -348,25 +348,124 @@ impl<'a> ValidatedDocument<'a> {
             if let RuleSpec::MatchNode(node_spec) = rule.rule(schema) {
                 let occurs = slots.iter(block, node_spec.local_index).count() as u8;
                 if let Err(e) = node_spec.occurrence.validate(occurs) {
-                    let id = node_spec.id.map(|s| intern.resolve(s)).unwrap_or_default();
-
-                    match occurs {
-                        0 => {
-                            let id = sink.insert_error(
-                                e,
-                                Some(&format!("Cannot find required node `{id}`!")),
-                            );
+                    match e {
+                        crate::OccurrenceError::MinimumNotMet(min, count) => {
+                            // problem exists in the parent container
                             if let Some(parent) = parent_match {
-                                let node = arena[parent.0].get();
-                                sink.push_span(id, node.node.span(tree), reporting::FIRST_SEEN);
+                                let parent_node = arena[parent.0].get();
+                                let id = sink.push(
+                                    Severity::Error,
+                                    SchemaDiagnostic::Node(NodeDiagnostic::OccurrenceMinUnmet {
+                                        id: node_spec.id,
+                                        min: min as usize,
+                                        occurs: count as usize,
+                                    }),
+                                    parent_node.node.span(tree),
+                                );
+                                sink.push_span(id, parent_node.node.span(tree));
+                            } else {
+                                // TODO: Need span for whole doc
+                                let id = sink.push(
+                                    Severity::Error,
+                                    SchemaDiagnostic::Node(NodeDiagnostic::OccurrenceMinUnmet {
+                                        id: node_spec.id,
+                                        min: min as usize,
+                                        occurs: count as usize,
+                                    }),
+                                    (0usize, 0usize).into(),
+                                );
+                                sink.push_span(id, (0usize, 0usize).into());
                             }
                         }
-                        _ => {
-                            let root =
-                                sink.insert_error(e, Some("Violated occurrence constraints"));
-                            for item in slots.iter(block, node_spec.local_index) {
+                        crate::OccurrenceError::MaximumExceeded(max, count) => {
+                            for item in slots.iter(block, node_spec.local_index).skip(max as usize)
+                            {
                                 let node = arena[item.0].get();
-                                sink.push_span(root, node.node.span(tree), reporting::FIRST_SEEN);
+                                // Error per invalid
+                                let id = sink.push(
+                                    Severity::Error,
+                                    SchemaDiagnostic::Node(NodeDiagnostic::OccurrenceMaxExceeded {
+                                        id: node_spec.id,
+                                        max: max as usize,
+                                        occurs: count as usize,
+                                    }),
+                                    node.node.span(tree),
+                                );
+                                for span_item in slots.iter(block, node_spec.local_index) {
+                                    let span_node = arena[span_item.0].get();
+                                    sink.push_span(id, span_node.node.span(tree));
+                                }
+                            }
+                        }
+                        crate::OccurrenceError::ExactlyOnly(ex, count) => {
+                            for (idx, item) in slots.iter(block, node_spec.local_index).enumerate()
+                            {
+                                let node = arena[item.0].get();
+                                // Anything not matching is errnonous
+                                if idx != ex as usize - 1 {
+                                    let id = sink.push(
+                                        Severity::Error,
+                                        SchemaDiagnostic::Node(
+                                            NodeDiagnostic::OccurrenceExactMismatch {
+                                                id: node_spec.id,
+                                                exact: ex as usize,
+                                                occurs: count as usize,
+                                            },
+                                        ),
+                                        node.node.span(tree),
+                                    );
+                                    for span_item in slots.iter(block, node_spec.local_index) {
+                                        let span_node = arena[span_item.0].get();
+                                        sink.push_span(id, span_node.node.span(tree));
+                                    }
+                                }
+                            }
+                        }
+                        crate::OccurrenceError::RangeOnly(min, max, count) => {
+                            // Not enough
+                            if count < min {
+                                for item in slots.iter(block, node_spec.local_index) {
+                                    let node = arena[item.0].get();
+                                    let id = sink.push(
+                                        Severity::Error,
+                                        SchemaDiagnostic::Node(
+                                            NodeDiagnostic::OccurrenceRangeMismatch {
+                                                id: node_spec.id,
+                                                min: min as usize,
+                                                max: max as usize,
+                                                occurs: count as usize,
+                                            },
+                                        ),
+                                        node.node.span(tree),
+                                    );
+                                    for span in slots.iter(block, node_spec.local_index) {
+                                        let span_node = arena[span.0].get();
+                                        sink.push_span(id, span_node.node.span(tree));
+                                    }
+                                }
+                            // Too many
+                            } else {
+                                for item in
+                                    slots.iter(block, node_spec.local_index).skip(max as usize)
+                                {
+                                    let node = arena[item.0].get();
+                                    let id = sink.push(
+                                        Severity::Error,
+                                        SchemaDiagnostic::Node(
+                                            NodeDiagnostic::OccurrenceRangeMismatch {
+                                                id: node_spec.id,
+                                                min: min as usize,
+                                                max: max as usize,
+                                                occurs: count as usize,
+                                            },
+                                        ),
+                                        node.node.span(tree),
+                                    );
+                                    for span in slots.iter(block, node_spec.local_index) {
+                                        let span_node = arena[span.0].get();
+                                        sink.push_span(id, span_node.node.span(tree));
+                                    }
+                                }
                             }
                         }
                     }
@@ -381,16 +480,15 @@ impl<'a> ValidatedDocument<'a> {
                         }
                         let mapped = argument_matches.iter(node.args, arg.local_index).count();
                         if mapped < 1 {
-                            let id = sink.insert(
+                            let id = sink.push(
                                 Severity::Error,
-                                &format!("Missing argument {}", arg.local_index),
-                                Some(&format!(
-                                    "Provide argument `{}` on the `{}` node",
-                                    arg.local_index,
-                                    intern.resolve(node.node.name(tree))
-                                )),
+                                SchemaDiagnostic::Argument(ArgumentDiagnostic::Missing {
+                                    position: arg.local_index,
+                                    node: node.node.name(tree),
+                                }),
+                                node.node.span(tree),
                             );
-                            sink.push_span(id, node.node.span(tree), reporting::FIRST_SEEN);
+                            sink.push_span(id, node.node.span(tree));
                         }
                     }
                     for prop in rule.properties(schema, node_spec) {
@@ -399,14 +497,27 @@ impl<'a> ValidatedDocument<'a> {
                         }
                         let mapped = property_matches.get(node.props.0.start + prop.local_index);
                         if mapped.is_none() {
-                            let id = node_spec.id.map(|s| intern.resolve(s)).unwrap_or_default();
-                            let prop_id = prop.id.map(|p| intern.resolve(p)).unwrap_or_default();
-                            let id = sink.insert(
-                                Severity::Error,
-                                &format!("Missing required property {prop_id} on {id}"),
-                                None,
-                            );
-                            sink.push_span(id, node.node.span(tree), reporting::PROPERTY);
+                            let id = if let Some(id) = prop.id {
+                                sink.push(
+                                    Severity::Error,
+                                    SchemaDiagnostic::Property(PropertyDiagnostic::Missing {
+                                        id,
+                                        node: node.node.name(tree),
+                                    }),
+                                    node.node.span(tree),
+                                )
+                            } else {
+                                sink.push(
+                                    Severity::Error,
+                                    SchemaDiagnostic::Property(
+                                        PropertyDiagnostic::MissingWildcard {
+                                            node: node.node.name(tree),
+                                        },
+                                    ),
+                                    node.node.span(tree),
+                                )
+                            };
+                            sink.push_span(id, node.node.span(tree));
                         }
                     }
 

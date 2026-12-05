@@ -5,12 +5,14 @@
 
 use std::collections::HashMap;
 
-use bny_diag::DiagnosticSink;
+use bny_diag::BnyDiagnosticSink;
 use bny_syntax::{BnyInterner, BnyTree, StringId};
 use itertools::Itertools;
 use thiserror::Error;
 
-use crate::{BnySchema, SchemaRef, ValidatedDocument, spec::RuleSpec};
+use crate::{
+    BnySchema, SchemaRef, ValidatedDocument, diagnostics::SchemaDiagnostic, spec::RuleSpec,
+};
 
 #[derive(Debug, Error)]
 pub enum RegistryError {
@@ -102,7 +104,7 @@ impl LinkedSchemaRegistry {
         &'a self,
         tree: &'a BnyTree<'a>,
         intern: &'a BnyInterner,
-        sink: &mut DiagnosticSink,
+        sink: &mut impl BnyDiagnosticSink<SchemaDiagnostic>,
     ) -> ValidatedDocument<'a> {
         ValidatedDocument::new(self, tree, intern, sink)
     }

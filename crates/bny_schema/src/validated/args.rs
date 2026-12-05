@@ -3,13 +3,13 @@
 
 //! Processing of arguments for the ValidatedDocument
 
-use bny_diag::DiagnosticSink;
+use bny_diag::{BnyDiagnosticSink, Severity};
 use bny_slots::{Block, LinkedSlotStorage};
 use bny_syntax::{BnyArgumentRef, BnyNodeRef, BnyTree};
 
 use crate::{
-    ArgumentSpec, BnySchema, BnyValueType, NodeSpec, argument::ArgumentKind, compiled::BnyRuleRef,
-    diagnostics::reporting,
+    ArgumentDiagnostic, ArgumentSpec, BnySchema, BnyValueType, NodeSpec, argument::ArgumentKind,
+    compiled::BnyRuleRef, diagnostics::SchemaDiagnostic,
 };
 
 /// Control flow matching of arguments
@@ -57,7 +57,7 @@ pub(super) fn validate(
     rule: BnyRuleRef,
     node_spec: &NodeSpec,
     node: &BnyNodeRef,
-    sink: &mut DiagnosticSink,
+    sink: &mut impl BnyDiagnosticSink<SchemaDiagnostic>,
 ) -> Block {
     // Reserve arguments..
     let n_arg = rule.arguments(schema, node_spec).count();
@@ -82,9 +82,17 @@ pub(super) fn validate(
                     // Valid, push
                     Ok(_) => storage.push(a_block, arg_rule.local_index, arg_ref),
                     // Invalid, drop
-                    Err(e) => {
-                        let id = sink.insert_error(e, None);
-                        sink.push_span(id, arg_ref.span(tree), reporting::ARGUMENT);
+                    Err(_) => {
+                        let id = sink.push(
+                            Severity::Error,
+                            SchemaDiagnostic::Argument(ArgumentDiagnostic::InvalidType {
+                                position: arg_rule.local_index,
+                                expected: arg_rule.kind,
+                                node: node.name(tree),
+                            }),
+                            arg_ref.span(tree),
+                        );
+                        sink.push_span(id, arg_ref.span(tree));
                     }
                 }
                 arg_first = next_arg

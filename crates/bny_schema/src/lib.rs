@@ -13,6 +13,7 @@ mod compiled;
 pub use compiled::{BnySchema, BnySchemaId};
 
 mod diagnostics;
+pub use diagnostics::{ArgumentDiagnostic, NodeDiagnostic, PropertyDiagnostic, SchemaDiagnostic};
 
 mod key;
 pub use key::*;
@@ -46,12 +47,13 @@ pub use value::{AsBnyValueType, AsOptionalBnyValueType, BnyValueType, ValueError
 
 #[cfg(test)]
 mod tests {
-    use bny_diag::DiagnosticSink;
+    use bny_diag::DiagnosticQueue;
     use bny_syntax::{BnyInterner, BnySpec};
     use itertools::Itertools;
 
     use crate::{
         BnySchema, SchemaRef, SchemaRegistry,
+        diagnostics::SchemaDiagnostic,
         tests::{test_recipe_schema::RecipeKeys, test_script_schema::TestKeys},
     };
 
@@ -194,9 +196,10 @@ mod tests {
 
             }
             "#;
-        let mut sink = DiagnosticSink::new();
+        let mut sink: DiagnosticQueue<SchemaDiagnostic> = DiagnosticQueue::new();
         let spec = BnySpec::new(test_doc);
-        let tree = spec.process(&mut sink, &mut intern);
+        let mut spec_adapter = sink.adapt(SchemaDiagnostic::SyntaxError);
+        let tree = spec.process(&mut spec_adapter, &mut intern);
 
         let valid = linked.validate(&tree, &intern, &mut sink);
         let build = valid
