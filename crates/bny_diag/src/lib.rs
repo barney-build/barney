@@ -95,3 +95,13 @@ impl From<Severity> for miette::Severity {
         }
     }
 }
+
+impl From<miette::Severity> for Severity {
+    fn from(value: miette::Severity) -> Self {
+        match value {
+            miette::Severity::Advice => Self::Advice,
+            miette::Severity::Warning => Self::Warning,
+            miette::Severity::Error => Self::Error,
+        }
+    }
+}
