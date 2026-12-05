@@ -93,18 +93,27 @@ impl<'a> BnySpec {
     /// Mutability is required for string interning
     pub fn process(
         &'a self,
-        _sink: &mut impl BnyDiagnosticSink<SyntaxError>,
+        sink: &mut impl BnyDiagnosticSink<SyntaxError>,
         intern: &mut BnyInterner,
     ) -> BnyTree<'a> {
         let mut arena = Arena::new();
         let mut args = Arena::new();
         let mut props = Arena::new();
 
-        // TODO: convert to bnydiag
         let doc = match KdlDocument::parse_v2(&self.contents) {
             Ok(d) => d,
-            Err(_e) => {
-                //sink.push(Severity::Error, SyntaxError::Kdl(e));
+            Err(e) => {
+                for e in e.diagnostics.into_iter() {
+                    let id = sink.push(
+                        e.severity.into(),
+                        SyntaxError::Kdl {
+                            message: e.message,
+                            help: e.help,
+                        },
+                        e.span.into(),
+                    );
+                    sink.push_span(id, e.span.into());
+                }
                 return BnyTree {
                     spec: self,
                     span: (0, 0).into(),

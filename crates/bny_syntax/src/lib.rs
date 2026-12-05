@@ -16,7 +16,6 @@ mod spec;
 pub use spec::BnySpec;
 
 mod tree;
-use thiserror::Error;
 pub use tree::{BnyArgumentRef, BnyNodeRef, BnyPropertyRef, BnyTree};
 mod value;
 pub use value::ProcessedValue;
@@ -24,15 +23,12 @@ pub use value::ProcessedValue;
 mod symbol;
 pub use symbol::*;
 
-#[derive(Debug, Error)]
-pub enum Error {
-    #[error(transparent)]
-    Kdl(#[from] kdl::KdlError),
-}
-
 #[derive(Debug, Clone)]
 pub enum SyntaxError {
-    Kdl(kdl::KdlError),
+    Kdl {
+        message: Option<String>,
+        help: Option<String>,
+    },
 }
 
 impl BnyDiagnostic for SyntaxError {}
