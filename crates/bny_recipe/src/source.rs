@@ -101,8 +101,8 @@ pub static SCHEMA: SchemaDef<SourceKeys> =
 
 #[cfg(test)]
 mod tests {
-    use bny_diag::DiagnosticSink;
-    use bny_schema::{BnySchema, SchemaRegistry};
+    use bny_diag::DiagnosticQueue;
+    use bny_schema::{BnySchema, SchemaDiagnostic, SchemaRegistry};
     use bny_syntax::{BnyInterner, BnySpec};
 
     use crate::source::{
@@ -129,7 +129,7 @@ mod tests {
         "#;
         let mut registry = SchemaRegistry::new(schema::ID);
         let mut interner = BnyInterner::default();
-        let mut sink = DiagnosticSink::new();
+        let mut sink: DiagnosticQueue<SchemaDiagnostic> = DiagnosticQueue::new();
 
         registry
             .install(
@@ -142,7 +142,10 @@ mod tests {
             .expect("failed to link registry");
 
         let spec = BnySpec::new(bny_file);
-        let tree = spec.process(&mut sink, &mut interner);
+        let tree = spec.process(
+            &mut sink.adapt(SchemaDiagnostic::SyntaxError),
+            &mut interner,
+        );
         let validated = linked.validate(&tree, &interner, &mut sink);
         assert_eq!(sink.errors(), false, "Should not have any errors");
 
