@@ -147,6 +147,9 @@ mod tests {
             &mut interner,
         );
         let validated = linked.validate(&tree, &interner, &mut sink);
+        for err in sink.iter() {
+            eprintln!("err = {:?}", err.datum(&sink));
+        }
         assert_eq!(sink.errors(), false, "Should not have any errors");
 
         let recipe = validated
