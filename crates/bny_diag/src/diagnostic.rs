@@ -3,46 +3,38 @@
 
 //! Diagnostic core type (miette power)
 
-use std::range::Range;
+use std::{marker::PhantomData, range::Range};
 
 use bny_slots::Block;
 
-use crate::{BnyLabel, DiagnosticId, DiagnosticSink, Span};
+use crate::{BnyDiagnostic, DiagnosticId, DiagnosticLabel, DiagnosticQueue, Span};
 
 #[derive(Debug)]
-pub struct BnyDiagnosticRef {
+pub struct BnyDiagnosticRef<T>
+where
+    T: BnyDiagnostic,
+{
+    pub(crate) _phantom: PhantomData<T>,
     pub(crate) id: DiagnosticId,
 }
 
-impl BnyDiagnosticRef {
-    pub fn message<'a>(&'a self, sink: &'a DiagnosticSink) -> &'a str {
-        let us: &crate::BnyDiag = sink.get_internal(self.id);
-        sink.intern.resolve(&us.message)
+impl<T> BnyDiagnosticRef<T>
+where
+    T: BnyDiagnostic,
+{
+    pub fn datum<'a>(&'a self, sink: &'a DiagnosticQueue<T>) -> &'a T {
+        &sink.get_internal(self.id).datum
     }
 
-    pub fn help<'a>(&'a self, sink: &'a DiagnosticSink) -> Option<&'a str> {
-        let us: &crate::BnyDiag = sink.get_internal(self.id);
-        us.help.as_ref().map(|s| sink.intern.resolve(s))
+    pub fn span(&self, sink: &DiagnosticQueue<T>) -> Span {
+        let us = sink.get_internal(self.id);
+        us.span
     }
 
-    pub fn span(&self, sink: &DiagnosticSink) -> Span {
-        let us: &crate::BnyDiag = sink.get_internal(self.id);
-        if let Some(label) = us.labels.and_then(|lab| {
-            sink.labels.get(
-                Block(Range {
-                    start: lab,
-                    end: lab + 1,
-                }),
-                0,
-            )
-        }) {
-            label.span
-        } else {
-            (0, 0).into()
-        }
-    }
-
-    pub fn labels<'a>(&'a self, sink: &'a DiagnosticSink) -> impl Iterator<Item = &'a BnyLabel> {
+    pub fn labels<'a>(
+        &'a self,
+        sink: &'a DiagnosticQueue<T>,
+    ) -> impl Iterator<Item = &'a DiagnosticLabel> {
         let us = sink.get_internal(self.id);
         us.labels.iter().flat_map(|lbs| {
             sink.labels.iter(

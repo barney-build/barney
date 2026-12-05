@@ -4,11 +4,21 @@
 //! bny_diag: Diagnostics + sink
 
 mod diagnostic;
-use std::fmt::Display;
+use std::fmt::{Debug, Display};
 
 pub use diagnostic::*;
 mod sink;
 pub use sink::*;
+
+/// Basic diagnostics trait
+pub trait BnyDiagnostic: Sized + Clone + Debug {}
+pub trait BnyDiagnosticSink<T>
+where
+    T: BnyDiagnostic,
+{
+    fn push(&mut self, severity: Severity, datum: T, span: Span) -> DiagnosticId;
+    fn push_span(&mut self, id: DiagnosticId, span: Span);
+}
 
 // Severity level
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

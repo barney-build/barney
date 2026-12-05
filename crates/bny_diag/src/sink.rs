@@ -3,90 +3,72 @@
 
 //! Diagnostic sink
 
-use std::{error::Error, range::Range};
+use std::{marker::PhantomData, range::Range};
 
 use bny_slots::{Block, LinkedSlotStorage, SlotStorage};
-use lasso::{Rodeo, Spur};
 
-use crate::{BnyDiagnosticRef, Severity, Span};
-
-#[derive(Debug, Default)]
-pub(crate) struct BnyDiag {
-    pub(crate) severity: Severity,
-    pub(crate) message: Spur,
-    pub(crate) help: Option<Spur>,
-    pub(crate) labels: Option<usize>,
-}
+use crate::{BnyDiagnostic, BnyDiagnosticRef, BnyDiagnosticSink, Severity, Span};
 
 #[derive(Debug)]
-pub struct BnyLabel {
-    pub(crate) text: Spur,
+pub(crate) struct BnyDiag<T>
+where
+    T: BnyDiagnostic,
+{
+    pub(crate) severity: Severity,
+    pub(crate) datum: T,
+    pub(crate) labels: Option<usize>,
     pub(crate) span: Span,
-}
-
-impl BnyLabel {
-    pub fn span(&self) -> Span {
-        self.span
-    }
-
-    pub fn message<'a>(&'a self, sink: &'a DiagnosticSink) -> &'a str {
-        sink.intern.resolve(&self.text)
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct DiagnosticId(Block);
 
+#[derive(Debug)]
+pub struct DiagnosticQueueAdapter<'a, T, A, F>
+where
+    T: BnyDiagnostic,
+    A: BnyDiagnostic,
+    F: Fn(A) -> T,
+{
+    phantom: PhantomData<A>,
+    parent: &'a mut DiagnosticQueue<T>,
+    func: F,
+}
 /// Push diagnostics into a sink rather than maintain
 /// multiple Vecs or require bail-early patterns
 /// We may support warn/advice if/when needed
 #[derive(Debug)]
-pub struct DiagnosticSink {
-    pub(crate) diagnostics: SlotStorage<BnyDiag>,
-    pub(crate) labels: LinkedSlotStorage<BnyLabel>,
-    pub(crate) intern: Rodeo,
+pub struct DiagnosticQueue<T>
+where
+    T: BnyDiagnostic,
+{
+    _phantom: PhantomData<T>,
+    pub(crate) diagnostics: SlotStorage<BnyDiag<T>>,
+    pub(crate) labels: LinkedSlotStorage<DiagnosticLabel>,
 }
 
-impl DiagnosticSink {
-    pub fn new() -> Self {
-        Self {
-            diagnostics: SlotStorage::new(),
-            labels: LinkedSlotStorage::new(),
-            intern: Rodeo::new(),
-        }
-    }
+#[derive(Debug)]
+pub struct DiagnosticLabel {
+    pub span: Span,
+}
 
-    /// Insert an error into the sink
-    pub fn insert_error(&mut self, error: impl Error, help: Option<&str>) -> DiagnosticId {
-        self.insert(Severity::Error, &error.to_string(), help)
-    }
-
-    pub fn insert(
-        &mut self,
-        severity: Severity,
-        message: &str,
-        help: Option<&str>,
-    ) -> DiagnosticId {
-        let block = self.diagnostics.allocate(1, Default::default);
-        self.diagnostics.set(
-            block.0.start,
-            BnyDiag {
-                severity,
-                message: self.intern.get_or_intern(message),
-                labels: None,
-                help: help.map(|h| self.intern.get_or_intern(h)),
-            },
-        );
+impl<T> BnyDiagnosticSink<T> for DiagnosticQueue<T>
+where
+    T: BnyDiagnostic,
+{
+    fn push(&mut self, severity: Severity, datum: T, span: Span) -> DiagnosticId {
+        let block = self.diagnostics.allocate(1, move || BnyDiag {
+            severity,
+            datum: datum.clone(),
+            labels: None,
+            span,
+        });
         DiagnosticId(block)
     }
 
     // First span is the primary label, everything else is secondary
-    pub fn push_span(&mut self, id: DiagnosticId, span: Span, label: &str) {
+    fn push_span(&mut self, id: DiagnosticId, span: Span) {
         let diag = self.diagnostics.get_mut(id.0.0.start);
-        let label = BnyLabel {
-            text: self.intern.get_or_intern(label),
-            span,
-        };
         match diag.labels {
             // Link list of labels (head is primary, everything else is secondary)
             Some(head) => {
@@ -96,32 +78,49 @@ impl DiagnosticSink {
                         end: head + 1,
                     }),
                     0,
-                    label,
+                    DiagnosticLabel { span },
                 );
             }
             None => {
                 let alloc = self.labels.allocate(1);
-                self.labels.push(alloc, 0, label);
+                self.labels.push(alloc, 0, DiagnosticLabel { span });
                 diag.labels.replace(alloc.0.start);
             }
         }
     }
+}
 
-    pub(crate) fn get_internal(&self, id: DiagnosticId) -> &BnyDiag {
+impl<T> DiagnosticQueue<T>
+where
+    T: BnyDiagnostic,
+{
+    pub fn new() -> Self {
+        Self {
+            _phantom: PhantomData {},
+            diagnostics: SlotStorage::new(),
+            labels: LinkedSlotStorage::new(),
+        }
+    }
+
+    pub(crate) fn get_internal(&self, id: DiagnosticId) -> &BnyDiag<T> {
         self.diagnostics.get(id.0.0.start)
     }
 
     /// Get a ref
-    pub fn get(&self, id: DiagnosticId) -> BnyDiagnosticRef {
-        BnyDiagnosticRef { id }
+    pub fn get(&self, id: DiagnosticId) -> BnyDiagnosticRef<T> {
+        BnyDiagnosticRef {
+            _phantom: PhantomData {},
+            id,
+        }
     }
 
     // Retrieve all diagnostics
-    pub fn iter(&self) -> impl Iterator<Item = BnyDiagnosticRef> {
+    pub fn iter(&self) -> impl Iterator<Item = BnyDiagnosticRef<T>> {
         self.diagnostics
             .iter()
             .enumerate()
             .map(|(id, _)| BnyDiagnosticRef {
+                _phantom: PhantomData {},
                 id: DiagnosticId(Block(Range {
                     start: id,
                     end: id + 1,
@@ -138,9 +137,41 @@ impl DiagnosticSink {
         }
         false
     }
+
+    pub fn adapt<'a, A, F>(&'a mut self, func: F) -> DiagnosticQueueAdapter<'a, T, A, F>
+    where
+        T: BnyDiagnostic,
+        A: BnyDiagnostic,
+        F: Fn(A) -> T,
+    {
+        DiagnosticQueueAdapter {
+            phantom: PhantomData {},
+            parent: self,
+            func,
+        }
+    }
 }
 
-impl Default for DiagnosticSink {
+impl<'a, T, A, F> BnyDiagnosticSink<A> for DiagnosticQueueAdapter<'a, T, A, F>
+where
+    T: BnyDiagnostic,
+    A: BnyDiagnostic,
+    F: Fn(A) -> T,
+{
+    fn push(&mut self, severity: Severity, datum: A, span: Span) -> DiagnosticId {
+        let f = &self.func;
+        self.parent.push(severity, f(datum), span)
+    }
+
+    fn push_span(&mut self, id: DiagnosticId, span: Span) {
+        self.parent.push_span(id, span)
+    }
+}
+
+impl<T> Default for DiagnosticQueue<T>
+where
+    T: BnyDiagnostic,
+{
     fn default() -> Self {
         Self::new()
     }
@@ -148,19 +179,21 @@ impl Default for DiagnosticSink {
 
 #[cfg(test)]
 mod tests {
-    use crate::DiagnosticSink;
+    use crate::{BnyDiagnostic, BnyDiagnosticSink, DiagnosticQueue};
     use thiserror::Error;
 
-    #[derive(Debug, Error)]
+    #[derive(Debug, Error, Clone, Copy)]
     enum FakeError {
         #[error("this is some kind of error message :O")]
         Main,
     }
 
+    impl BnyDiagnostic for FakeError {}
+
     #[test]
     fn test_basic_emit() {
-        let mut sink = DiagnosticSink::new();
-        let id = sink.insert_error(FakeError::Main, Some("you should try harder"));
-        sink.push_span(id, (0, 4).into(), "This is the word this");
+        let mut sink: DiagnosticQueue<FakeError> = DiagnosticQueue::new();
+        let id = sink.push(crate::Severity::Error, FakeError::Main, (0, 20).into());
+        sink.push_span(id, (0, 4).into());
     }
 }
