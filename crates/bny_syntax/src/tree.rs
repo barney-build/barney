@@ -171,7 +171,7 @@ impl<'a> BnyTree<'a> {
 
 #[cfg(test)]
 mod tests {
-    use bny_diag::DiagnosticSink;
+    use bny_diag::DiagnosticQueue;
     use itertools::Itertools;
 
     use crate::{BnyInterner, BnySpec};
@@ -186,7 +186,7 @@ mod tests {
 "#;
 
         let doc = BnySpec::new(&input);
-        let mut diag = DiagnosticSink::new();
+        let mut diag = DiagnosticQueue::new();
         let mut it = BnyInterner::default();
         let res = doc.process(&mut diag, &mut it);
 

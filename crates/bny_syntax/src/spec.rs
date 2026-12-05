@@ -3,11 +3,11 @@
 
 //! Syntax document
 
-use bny_diag::DiagnosticSink;
+use bny_diag::BnyDiagnosticSink;
 use indextree::{Arena, NodeId};
 use kdl::{KdlDocument, KdlNode};
 
-use crate::{BnyArgument, BnyProperty, BnyTree, interner::BnyInterner, tree::BnyNode};
+use crate::{BnyArgument, BnyProperty, BnyTree, SyntaxError, interner::BnyInterner, tree::BnyNode};
 
 /// A BnySpec is used for parsing a `bny` file into
 /// a set of nodes. Largely this is identical to a `kdl` file
@@ -91,7 +91,11 @@ impl<'a> BnySpec {
     /// Return all processed nodes and any diagnostics from our
     /// own pass
     /// Mutability is required for string interning
-    pub fn process(&'a self, sink: &mut DiagnosticSink, intern: &mut BnyInterner) -> BnyTree<'a> {
+    pub fn process(
+        &'a self,
+        _sink: &mut impl BnyDiagnosticSink<SyntaxError>,
+        intern: &mut BnyInterner,
+    ) -> BnyTree<'a> {
         let mut arena = Arena::new();
         let mut args = Arena::new();
         let mut props = Arena::new();
@@ -99,8 +103,8 @@ impl<'a> BnySpec {
         // TODO: convert to bnydiag
         let doc = match KdlDocument::parse_v2(&self.contents) {
             Ok(d) => d,
-            Err(e) => {
-                sink.insert_error(e, None);
+            Err(_e) => {
+                //sink.push(Severity::Error, SyntaxError::Kdl(e));
                 return BnyTree {
                     spec: self,
                     span: (0, 0).into(),

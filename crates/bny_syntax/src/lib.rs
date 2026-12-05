@@ -6,6 +6,7 @@
 mod arg;
 pub use arg::BnyArgument;
 mod prop;
+use bny_diag::BnyDiagnostic;
 pub use prop::BnyProperty;
 
 mod interner;
@@ -28,3 +29,10 @@ pub enum Error {
     #[error(transparent)]
     Kdl(#[from] kdl::KdlError),
 }
+
+#[derive(Debug, Clone)]
+pub enum SyntaxError {
+    Kdl(kdl::KdlError),
+}
+
+impl BnyDiagnostic for SyntaxError {}
