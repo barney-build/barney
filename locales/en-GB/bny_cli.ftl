@@ -1,4 +1,7 @@
-### Fluent translactions for the main barney CLI
+## SPDX-FileCopyrightText: 2026 Ikey Doherty
+## SPDX-License-Identifier: MPL-2.0
+
+### Fluent translations for the main barney CLI
 command-compile = Compile `.bny` recipe files to binary form
     .help = Temporary command provided in order to get scaffolding in place
             for the Barney crate and others.
