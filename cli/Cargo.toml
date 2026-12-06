@@ -9,10 +9,11 @@ path = "src/main.rs"
 
 [dependencies]
 barney = { path = "../barney" }
+bny_i18n = { path = "../crates/bny_i18n" }
 tracing.workspace = true
 thiserror.workspace = true
 
 # CLI explicit dependencies
-clap = { version = "4.6.6", features = ["derive"] }
+clap = { version = "4.6.6", features = ["derive", "cargo"] }
 indicatif = { version = "0.18.6", features = ["tokio"] }
 tokio = { version = "1.53.1", features = ["full"] }

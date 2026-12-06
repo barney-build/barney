@@ -3,7 +3,7 @@
 
 use thiserror::Error;
 
-pub mod build;
+pub mod compile;
 
 // TODO: Add proper codes for our app xD
 #[repr(i32)]
@@ -22,5 +22,5 @@ impl From<ExitCode> for i32 {
 #[derive(Debug, Error)]
 pub enum AppError {
     #[error(transparent)]
-    Build(#[from] build::Error),
+    Compile(#[from] compile::Error),
 }

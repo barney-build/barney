@@ -1,24 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Ikey Doherty
 // SPDX-License-Identifier: MPL-2.0
 
-use std::{path::PathBuf, process};
+use std::process;
 
-use clap::{Parser, Subcommand};
-use cli::{AppError, build};
+use bny_i18n::{LocalisationResource, Location, langid};
+use clap::command;
+use cli::{AppError, compile};
 use tokio::runtime;
-
-#[derive(Parser)]
-#[command(version, about, long_about = None)]
-struct CliEntry {
-    #[command(subcommand)]
-    command: Commands,
-}
-
-#[derive(Subcommand)]
-enum Commands {
-    /// Build the distro
-    Build { path: Option<PathBuf> },
-}
 
 /// Guarded main to enable future workers without bricking the
 /// architecture.
@@ -35,14 +23,22 @@ fn main() {
 
 /// Main entry point
 async fn priv_async_main() {
-    let cli = CliEntry::parse();
+    let bundle = LocalisationResource::new(Location::Builtin {
+        id: langid!("en-GB"),
+        data: include_str!("../../locales/en-GB/bny_cli.ftl"),
+    })
+    .expect("Unable to load fallback translations");
 
-    let result: Result<(), AppError> = match &cli.command {
-        // handle build command
-        Commands::Build { path } => {
-            let path = path.clone().unwrap_or(PathBuf::from("bootstrap.kdl"));
-            build::run_command(&path).await.map_err(Into::into)
-        }
+    let matches = command!()
+        .subcommand(compile::command(&bundle))
+        .propagate_version(true)
+        .subcommand_required(true)
+        .arg_required_else_help(true)
+        .get_matches();
+
+    let result: Result<(), AppError> = match matches.subcommand() {
+        Some((compile::NAME, args)) => compile::process(&bundle, args).await.map_err(Into::into),
+        _ => unreachable!("all CLI names handled o_O"),
     };
 
     // TODO: capture intended failure code from decorated error
