@@ -1,0 +1,12 @@
+[package]
+name = "bny_i18n"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+fluent = "0.17.0"
+fluent-bundle = "0.16.0"
+fluent-syntax = "0.12.0"
+unic-langid = { version = "0.9.6", features = ["macros"] }
+
+thiserror.workspace = true

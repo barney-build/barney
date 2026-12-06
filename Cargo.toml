@@ -5,6 +5,7 @@ members = [
     "barney",
     "cli",
     "crates/bny_diag",
+    "crates/bny_i18n",
     "crates/bny_recipe",
     "crates/bny_schema",
     "crates/bny_slots",
