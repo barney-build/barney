@@ -4,6 +4,7 @@
 use thiserror::Error;
 
 pub mod compile;
+pub mod ui;
 
 // TODO: Add proper codes for our app xD
 #[repr(i32)]

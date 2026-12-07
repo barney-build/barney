@@ -10,3 +10,5 @@ command-compile = Compile `.bny` recipe files to binary form
             the Barney toolchain in order to generate a binary version which
             in turn helps us validate the schema, diagnostics, lowering, etc.
     .arg_file = Path to a `.bny` recipe on disk
+
+console-compile-status = Loading
