@@ -5,4 +5,5 @@
 //! Being built in parallel with `bny_schema` to flesh it out
 //! properly.
 
+pub mod context;
 pub mod source;

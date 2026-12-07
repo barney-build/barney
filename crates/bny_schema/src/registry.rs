@@ -102,7 +102,7 @@ impl<'a> SchemaRegistry<'a> {
 impl LinkedSchemaRegistry {
     pub fn validate<'a>(
         &'a self,
-        tree: &'a BnyTree<'a>,
+        tree: &'a BnyTree,
         intern: &'a BnyInterner,
         sink: &mut impl BnyDiagnosticSink<SchemaDiagnostic>,
     ) -> ValidatedDocument<'a> {

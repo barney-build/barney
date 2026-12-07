@@ -62,7 +62,7 @@ struct Match {
 #[derive(Debug)]
 pub struct ValidatedDocument<'a> {
     registry: &'a LinkedSchemaRegistry,
-    tree: &'a BnyTree<'a>,
+    tree: &'a BnyTree,
 
     slots: LinkedSlotStorage<MatchId>,
     arena: Arena<Match>,
@@ -77,7 +77,7 @@ impl<'a> ValidatedDocument<'a> {
     fn process_rules_internal(
         rules: impl Iterator<Item = BnyRuleRef>,
         schema: &BnySchema,
-        tree: &BnyTree<'a>,
+        tree: &BnyTree,
         frame: ValidationFrame,
     ) -> ValidationResult {
         let frame_name = frame.node.name(tree);
@@ -114,7 +114,7 @@ impl<'a> ValidatedDocument<'a> {
         explicit_rules: impl Iterator<Item = BnyRuleRef>,
         wildcard_rules: impl Iterator<Item = BnyRuleRef>,
         schema: &BnySchema,
-        tree: &BnyTree<'a>,
+        tree: &BnyTree,
         frame: ValidationFrame,
     ) -> ValidationResult {
         match Self::process_rules_internal(explicit_rules, schema, tree, frame) {
@@ -186,7 +186,7 @@ impl<'a> ValidatedDocument<'a> {
     /// Return a document view with all validation performed
     pub(super) fn new(
         registry: &'a LinkedSchemaRegistry,
-        tree: &'a BnyTree<'a>,
+        tree: &'a BnyTree,
         intern: &'a BnyInterner,
         sink: &mut impl BnyDiagnosticSink<SchemaDiagnostic>,
     ) -> Self {

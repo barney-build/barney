@@ -10,7 +10,7 @@ mod argument;
 pub use argument::ArgumentDef;
 
 mod compiled;
-pub use compiled::{BnySchema, BnySchemaId};
+pub use compiled::{BnySchema, BnySchemaId, SchemaError};
 
 mod diagnostics;
 pub use diagnostics::{ArgumentDiagnostic, NodeDiagnostic, PropertyDiagnostic, SchemaDiagnostic};
@@ -37,7 +37,7 @@ mod spec;
 pub use spec::{ArgumentSpec, NodeSpec, PropertySpec};
 
 mod registry;
-pub use registry::{RegistryError, SchemaIndex, SchemaRegistry};
+pub use registry::{LinkedSchemaRegistry, RegistryError, SchemaIndex, SchemaRegistry};
 
 mod validated;
 pub use validated::ValidatedDocument;

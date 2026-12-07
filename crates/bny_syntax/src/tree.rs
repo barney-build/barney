@@ -7,7 +7,7 @@ use bny_diag::Span;
 use indextree::{Arena, NodeId};
 use kdl::KdlNode;
 
-use crate::{BnyArgument, BnyInterner, BnyProperty, BnySpec, ProcessedValue, StringId};
+use crate::{BnyArgument, BnyInterner, BnyProperty, ProcessedValue, StringId};
 
 /// Internal node storage within the BnyTree arena
 #[derive(Debug)]
@@ -45,8 +45,8 @@ impl<'a> BnyNode {
 /// A Tree structure is generated along with any diagnostics encountered
 /// in processing.
 #[derive(Debug)]
-pub struct BnyTree<'a> {
-    pub(super) spec: &'a BnySpec,
+pub struct BnyTree {
+    pub(super) contents: String,
     pub(super) arena: Arena<BnyNode>,
     pub(super) span: Span,
 
@@ -114,7 +114,7 @@ impl BnyNodeRef {
     }
 
     /// Find all properties
-    pub fn properties<'a>(&self, tree: &'a BnyTree<'a>) -> impl Iterator<Item = BnyPropertyRef> {
+    pub fn properties(&self, tree: &BnyTree) -> impl Iterator<Item = BnyPropertyRef> {
         self.prop_id
             .into_iter()
             .flat_map(move |id| id.following_siblings(&tree.props))
@@ -122,7 +122,7 @@ impl BnyNodeRef {
     }
 
     /// Get the arguments
-    pub fn arguments<'a>(&self, tree: &'a BnyTree<'a>) -> impl Iterator<Item = BnyArgumentRef> {
+    pub fn arguments(&self, tree: &BnyTree) -> impl Iterator<Item = BnyArgumentRef> {
         self.arg_id
             .into_iter()
             .flat_map(move |id| id.following_siblings(&tree.args))
@@ -146,14 +146,18 @@ impl BnyNodeRef {
     }
 }
 
-impl<'a> BnyTree<'a> {
+impl BnyTree {
+    pub fn contents(&self) -> &str {
+        &self.contents
+    }
+
     /// Complete source span
     pub fn span(&self) -> Span {
         self.span
     }
 
     /// Iterate the root level nodes
-    pub fn nodes(&'a self) -> impl Iterator<Item = BnyNodeRef> {
+    pub fn nodes(&self) -> impl Iterator<Item = BnyNodeRef> {
         self.arena.roots().flat_map(|id| {
             self.arena.get_data(id).map(|a| BnyNodeRef {
                 id,
@@ -161,11 +165,6 @@ impl<'a> BnyTree<'a> {
                 arg_id: a.args,
             })
         })
-    }
-
-    /// Return underlying spec file
-    pub fn spec(&self) -> &BnySpec {
-        self.spec
     }
 }
 

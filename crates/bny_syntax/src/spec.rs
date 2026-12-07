@@ -15,15 +15,27 @@ use crate::{BnyArgument, BnyProperty, BnyTree, SyntaxError, interner::BnyInterne
 #[derive(Debug)]
 pub struct BnySpec {
     contents: String,
+    origin: usize,
 }
 
-impl<'a> BnySpec {
+impl BnySpec {
     /// Returns a new BnySpec.
     /// Note: All KDL errors / processing happens here.
     pub fn new(data: &str) -> Self {
         Self {
             contents: data.to_owned(),
+            origin: 0,
         }
+    }
+
+    /// Returns the origin field (ie multiple document tracking)
+    pub fn origin(&self) -> usize {
+        self.origin
+    }
+
+    /// Update the origin field (ie multiple document tracking)
+    pub fn set_origin(&mut self, origin: usize) {
+        self.origin = origin;
     }
 
     fn process_node(
@@ -92,10 +104,10 @@ impl<'a> BnySpec {
     /// own pass
     /// Mutability is required for string interning
     pub fn process(
-        &'a self,
+        self,
         sink: &mut impl BnyDiagnosticSink<SyntaxError>,
         intern: &mut BnyInterner,
-    ) -> BnyTree<'a> {
+    ) -> BnyTree {
         let mut arena = Arena::new();
         let mut args = Arena::new();
         let mut props = Arena::new();
@@ -115,7 +127,7 @@ impl<'a> BnySpec {
                     sink.push_span(id, e.span.into());
                 }
                 return BnyTree {
-                    spec: self,
+                    contents: self.contents,
                     span: (0, 0).into(),
                     arena,
                     args,
@@ -139,7 +151,7 @@ impl<'a> BnySpec {
             }
         }
         BnyTree {
-            spec: self,
+            contents: self.contents,
             span: span.into(),
             arena,
             args,
