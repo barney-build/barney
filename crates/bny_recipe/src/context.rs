@@ -6,12 +6,13 @@
 use bny_diag::DiagnosticQueue;
 use bny_schema::{
     BnySchema, LinkedSchemaRegistry, RegistryError, SchemaDiagnostic, SchemaError, SchemaRegistry,
-    ValidatedDocument,
 };
 use bny_syntax::{BnyInterner, BnySpec, BnyTree};
 use thiserror::Error;
 
 use crate::source;
+
+pub use bny_schema::{ValidatedDocument, ValidationError};
 
 #[derive(Debug, Error)]
 pub enum Error {
@@ -23,6 +24,7 @@ pub enum Error {
 }
 
 /// Opaque handle for documents
+#[derive(Debug, Clone, Copy)]
 pub struct Document(usize);
 
 pub struct BnyContext {
@@ -57,6 +59,11 @@ impl BnyContext {
         &self.diagnostics
     }
 
+    /// Make interner accessible for reporting errors
+    pub fn interner(&self) -> &BnyInterner {
+        &self.interner
+    }
+
     /// Load a document tree into storage
     pub fn document(&mut self, contents: impl AsRef<str>) -> Document {
         let index = self.trees.len();
@@ -76,5 +83,9 @@ impl BnyContext {
         let tree = &self.trees[document.0];
         self.registry
             .validate(tree, &self.interner, &mut self.diagnostics)
+    }
+
+    pub fn contents(&self, document: Document) -> &str {
+        self.trees[document.0].contents()
     }
 }
