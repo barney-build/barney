@@ -3,6 +3,7 @@
 
 use thiserror::Error;
 
+mod ariadne_diagnostics;
 pub mod compile;
 pub mod ui;
 

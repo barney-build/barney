@@ -3,15 +3,21 @@
 
 //! Compile command
 
-use std::{io, time::Duration};
+use std::io;
 
+use ansi_to_tui::IntoText;
+use barney::diagnostics::{self, ReadableDiagnostic};
 use bny_i18n::LocalisationResource;
+use bny_recipe::context::{BnyContext, ValidationError};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use ratatui::{DefaultTerminal, Frame, style::Style, text::Line, widgets::Widget};
 use thiserror::Error;
-use tokio::{sync::mpsc::error::SendError, time::sleep};
+use tokio::{fs, sync::mpsc::error::SendError};
 
-use crate::ui::{self, ControlFlow, TUI, UpdatePayload};
+use crate::{
+    ariadne_diagnostics::AriadneDiagnostics,
+    ui::{self, ControlFlow, TUI, UiProxy, UpdatePayload},
+};
 
 #[derive(Debug, Error)]
 pub enum Error {
@@ -23,6 +29,18 @@ pub enum Error {
 
     #[error("proxy ui: {0}")]
     Proxy(#[from] SendError<CompileMessage>),
+
+    #[error("recipe context: {0}")]
+    Recipe(#[from] bny_recipe::context::Error),
+
+    #[error("I/O error: {0}")]
+    IO(#[from] io::Error),
+
+    #[error("validation: {0}")]
+    Validation(#[from] ValidationError),
+
+    #[error("localisation: {0}")]
+    Localisation(#[from] bny_i18n::Error),
 }
 
 pub const NAME: &str = "compile";
@@ -50,6 +68,7 @@ struct AppState<'a> {
 #[derive(Clone, Debug)]
 pub enum CompileMessage {
     AddText(String),
+    AddDiagnostic(Vec<u8>),
     End,
 }
 
@@ -68,6 +87,10 @@ fn update_ui(
                     .render(*f.area(), f)
             })?;
         }
+        CompileMessage::AddDiagnostic(msg) => {
+            let cleansed = String::from_utf8_lossy_owned(msg).into_text().unwrap();
+            term.insert_before(cleansed.height() as u16, |f| cleansed.render(*f.area(), f))?;
+        }
         CompileMessage::End => return Ok(ControlFlow::Exit),
     }
 
@@ -83,6 +106,40 @@ fn render_ui(state: &AppState, frame: &mut Frame) -> Result<(), io::Error> {
     Ok(())
 }
 
+async fn process_items(
+    proxy: &UiProxy<CompileMessage>,
+    paths: impl IntoIterator<Item = &str>,
+) -> Result<(), Error> {
+    let diagnostics_bundle: LocalisationResource = diagnostics::locale_bundle()?;
+
+    for path in paths {
+        let mut ctx = BnyContext::new()?;
+        let contents = fs::read_to_string(path).await?;
+        let doc = ctx.document(contents);
+        let _: bny_recipe::context::ValidatedDocument<'_> = ctx.validate(doc);
+        proxy.send(CompileMessage::AddText(format!("loaded {path}")))?;
+
+        for item in ctx.sink().iter() {
+            let mut builder =
+                AriadneDiagnostics::new(bny_diag::Severity::Error, item.span(ctx.sink()));
+            item.datum(ctx.sink()).as_readable_diagnostic(
+                &diagnostics_bundle,
+                ctx.interner(),
+                &mut builder,
+                item.labels(ctx.sink()),
+            );
+            let report = builder.report();
+            let mut output: Vec<u8> = Vec::new();
+            let mut cache = ("", ariadne::Source::from(ctx.contents(doc)));
+            report.write(&mut cache, &mut output)?;
+
+            proxy.send(CompileMessage::AddDiagnostic(output))?;
+        }
+    }
+    proxy.send(CompileMessage::End)?;
+
+    Ok(())
+}
 /// `compile` entry point
 pub async fn process(bundle: &LocalisationResource, args: &ArgMatches) -> Result<(), Error> {
     let paths = args
@@ -101,15 +158,7 @@ pub async fn process(bundle: &LocalisationResource, args: &ArgMatches) -> Result
     );
 
     let proxy = ui.proxy();
-    let (ui_res, work_res) = tokio::join!(ui.run(), async move {
-        for p in paths.into_iter() {
-            proxy.send(CompileMessage::AddText(p.to_owned()))?;
-            sleep(Duration::from_millis(500)).await;
-        }
-        proxy.send(CompileMessage::End)?;
-
-        Ok::<(), Error>(())
-    });
+    let (ui_res, work_res) = tokio::join!(ui.run(), process_items(&proxy, paths.into_iter()));
 
     ui_res?;
     work_res?;
