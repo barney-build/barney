@@ -7,7 +7,7 @@ use std::{marker::PhantomData, range::Range};
 
 use bny_slots::{Block, LinkedSlotStorage, SlotStorage};
 
-use crate::{BnyDiagnostic, BnyDiagnosticRef, BnyDiagnosticSink, Severity, Span};
+use crate::{BnyDiagnostic, BnyDiagnosticRef, BnyDiagnosticSink, Severity, Span, SpanRole};
 
 #[derive(Debug)]
 pub(crate) struct BnyDiag<T>
@@ -50,6 +50,7 @@ where
 #[derive(Debug)]
 pub struct DiagnosticLabel {
     pub span: Span,
+    pub role: SpanRole,
 }
 
 impl<T> BnyDiagnosticSink<T> for DiagnosticQueue<T>
@@ -67,7 +68,7 @@ where
     }
 
     // First span is the primary label, everything else is secondary
-    fn push_span(&mut self, id: DiagnosticId, span: Span) {
+    fn push_span(&mut self, id: DiagnosticId, span: Span, role: SpanRole) {
         let diag = self.diagnostics.get_mut(id.0.0.start);
         match diag.labels {
             // Link list of labels (head is primary, everything else is secondary)
@@ -78,12 +79,12 @@ where
                         end: head + 1,
                     }),
                     0,
-                    DiagnosticLabel { span },
+                    DiagnosticLabel { span, role },
                 );
             }
             None => {
                 let alloc = self.labels.allocate(1);
-                self.labels.push(alloc, 0, DiagnosticLabel { span });
+                self.labels.push(alloc, 0, DiagnosticLabel { span, role });
                 diag.labels.replace(alloc.0.start);
             }
         }
@@ -163,8 +164,8 @@ where
         self.parent.push(severity, f(datum), span)
     }
 
-    fn push_span(&mut self, id: DiagnosticId, span: Span) {
-        self.parent.push_span(id, span)
+    fn push_span(&mut self, id: DiagnosticId, span: Span, role: SpanRole) {
+        self.parent.push_span(id, span, role)
     }
 }
 
@@ -194,6 +195,6 @@ mod tests {
     fn test_basic_emit() {
         let mut sink: DiagnosticQueue<FakeError> = DiagnosticQueue::new();
         let id = sink.push(crate::Severity::Error, FakeError::Main, (0, 20).into());
-        sink.push_span(id, (0, 4).into());
+        sink.push_span(id, (0, 4).into(), crate::SpanRole::Primary);
     }
 }

@@ -17,7 +17,7 @@ where
     T: BnyDiagnostic,
 {
     fn push(&mut self, severity: Severity, datum: T, span: Span) -> DiagnosticId;
-    fn push_span(&mut self, id: DiagnosticId, span: Span);
+    fn push_span(&mut self, id: DiagnosticId, span: Span, role: SpanRole);
 }
 
 // Severity level
@@ -104,4 +104,17 @@ impl From<miette::Severity> for Severity {
             miette::Severity::Error => Self::Error,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub enum SpanRole {
+    /// primary diagnostic issue
+    #[default]
+    Primary,
+
+    /// secondary concern (occurrences for example)
+    Secondary,
+
+    /// defining context (ie within a node)
+    Context,
 }
