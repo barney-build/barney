@@ -4,3 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+bny_i18n = { path = "../crates/bny_i18n" }
+bny_diag = { path = "../crates/bny_diag" }
+bny_syntax = { path = "../crates/bny_syntax"}
+bny_schema = { path = "../crates/bny_schema" }
