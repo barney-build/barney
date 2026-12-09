@@ -17,6 +17,7 @@ pub(super) struct BnyNode {
     pub(super) args: Option<NodeId>,
     pub(super) props: Option<NodeId>,
     pub(super) span: Span,
+    pub(super) id_span: Span,
 }
 
 impl<'a> BnyNode {
@@ -36,6 +37,7 @@ impl<'a> BnyNode {
             args,
             props,
             span: raw.span().into(),
+            id_span: raw.name().span().into(),
         }
     }
 }
@@ -143,6 +145,11 @@ impl BnyNodeRef {
     /// Returns node span
     pub fn span(&self, tree: &BnyTree) -> Span {
         tree.arena[self.id].get().span
+    }
+
+    /// Return span for the identifier on the node
+    pub fn id_span(&self, tree: &BnyTree) -> Span {
+        tree.arena[self.id].get().id_span
     }
 }
 

@@ -3,7 +3,7 @@
 
 //! Syntax document
 
-use bny_diag::BnyDiagnosticSink;
+use bny_diag::{BnyDiagnosticSink, SpanRole};
 use indextree::{Arena, NodeId};
 use kdl::{KdlDocument, KdlNode};
 
@@ -114,8 +114,8 @@ impl BnySpec {
 
         let doc = match KdlDocument::parse_v2(&self.contents) {
             Ok(d) => d,
-            Err(e) => {
-                for e in e.diagnostics.into_iter() {
+            Err(ke) => {
+                for e in ke.diagnostics.into_iter() {
                     let id = sink.push(
                         e.severity.into(),
                         SyntaxError::Kdl {
@@ -124,7 +124,7 @@ impl BnySpec {
                         },
                         e.span.into(),
                     );
-                    sink.push_span(id, e.span.into());
+                    sink.push_span(id, e.span.into(), SpanRole::Primary);
                 }
                 return BnyTree {
                     contents: self.contents,
