@@ -26,7 +26,7 @@ use crate::{
     registry::LinkedSchemaRegistry,
     spec::RuleSpec,
 };
-use bny_diag::{BnyDiagnosticSink, Severity};
+use bny_diag::{BnyDiagnosticSink, Severity, SpanRole};
 use bny_slots::{Block, LinkedSlotStorage, SlotStorage};
 use bny_syntax::{BnyArgumentRef, BnyInterner, BnyNodeRef, BnyPropertyRef, BnyTree};
 use indextree::{Arena, NodeId};
@@ -321,15 +321,24 @@ impl<'a> ValidatedDocument<'a> {
                         continue;
                     }
 
-                    // TODO: Highlight the actual *node name* not the whole node
+                    let parent_span = if let Some(parent) = frame.arena_base {
+                        let parent_node = arena[parent.0].get();
+                        parent_node.node.span(tree)
+                    } else {
+                        frame.node.span(tree)
+                    };
+
                     let id = sink.push(
                         Severity::Error,
                         SchemaDiagnostic::Node(NodeDiagnostic::InvalidId {
                             id: frame.node.name(tree),
                         }),
-                        frame.node.span(tree),
+                        parent_span,
                     );
-                    sink.push_span(id, frame.node.span(tree));
+                    sink.push_span(id, frame.node.id_span(tree), SpanRole::Primary);
+                    if parent_span != frame.node.span(tree) {
+                        sink.push_span(id, parent_span, SpanRole::Context);
+                    }
                 }
             }
         }
@@ -362,7 +371,7 @@ impl<'a> ValidatedDocument<'a> {
                                     }),
                                     parent_node.node.span(tree),
                                 );
-                                sink.push_span(id, parent_node.node.span(tree));
+                                sink.push_span(id, parent_node.node.span(tree), SpanRole::Primary);
                             } else {
                                 // TODO: Need span for whole doc
                                 let id = sink.push(
@@ -374,7 +383,7 @@ impl<'a> ValidatedDocument<'a> {
                                     }),
                                     (0usize, 0usize).into(),
                                 );
-                                sink.push_span(id, (0usize, 0usize).into());
+                                sink.push_span(id, (0usize, 0usize).into(), SpanRole::Primary);
                             }
                         }
                         crate::OccurrenceError::MaximumExceeded(max, count) => {
@@ -391,9 +400,14 @@ impl<'a> ValidatedDocument<'a> {
                                     }),
                                     node.node.span(tree),
                                 );
+                                sink.push_span(id, node.node.span(tree), SpanRole::Primary);
                                 for span_item in slots.iter(block, node_spec.local_index) {
                                     let span_node = arena[span_item.0].get();
-                                    sink.push_span(id, span_node.node.span(tree));
+                                    sink.push_span(
+                                        id,
+                                        span_node.node.span(tree),
+                                        SpanRole::Secondary,
+                                    );
                                 }
                             }
                         }
@@ -414,9 +428,14 @@ impl<'a> ValidatedDocument<'a> {
                                         ),
                                         node.node.span(tree),
                                     );
+                                    sink.push_span(id, node.node.span(tree), SpanRole::Secondary);
                                     for span_item in slots.iter(block, node_spec.local_index) {
                                         let span_node = arena[span_item.0].get();
-                                        sink.push_span(id, span_node.node.span(tree));
+                                        sink.push_span(
+                                            id,
+                                            span_node.node.span(tree),
+                                            SpanRole::Secondary,
+                                        );
                                     }
                                 }
                             }
@@ -438,9 +457,14 @@ impl<'a> ValidatedDocument<'a> {
                                         ),
                                         node.node.span(tree),
                                     );
+                                    sink.push_span(id, node.node.span(tree), SpanRole::Primary);
                                     for span in slots.iter(block, node_spec.local_index) {
                                         let span_node = arena[span.0].get();
-                                        sink.push_span(id, span_node.node.span(tree));
+                                        sink.push_span(
+                                            id,
+                                            span_node.node.span(tree),
+                                            SpanRole::Secondary,
+                                        );
                                     }
                                 }
                             // Too many
@@ -461,9 +485,14 @@ impl<'a> ValidatedDocument<'a> {
                                         ),
                                         node.node.span(tree),
                                     );
+                                    sink.push_span(id, node.node.span(tree), SpanRole::Primary);
                                     for span in slots.iter(block, node_spec.local_index) {
                                         let span_node = arena[span.0].get();
-                                        sink.push_span(id, span_node.node.span(tree));
+                                        sink.push_span(
+                                            id,
+                                            span_node.node.span(tree),
+                                            SpanRole::Secondary,
+                                        );
                                     }
                                 }
                             }
@@ -479,6 +508,12 @@ impl<'a> ValidatedDocument<'a> {
                             continue;
                         }
                         let mapped = argument_matches.iter(node.args, arg.local_index).count();
+                        let parent_span = if let Some(parent) = parent_match {
+                            let parent_node = arena[parent.0].get();
+                            parent_node.node.span(tree)
+                        } else {
+                            node.node.span(tree)
+                        };
                         if mapped < 1 {
                             let id = sink.push(
                                 Severity::Error,
@@ -486,9 +521,10 @@ impl<'a> ValidatedDocument<'a> {
                                     position: arg.local_index,
                                     node: node.node.name(tree),
                                 }),
-                                node.node.span(tree),
+                                parent_span,
                             );
-                            sink.push_span(id, node.node.span(tree));
+                            sink.push_span(id, node.node.id_span(tree), SpanRole::Primary);
+                            sink.push_span(id, parent_span, SpanRole::Context);
                         }
                     }
                     for prop in rule.properties(schema, node_spec) {
@@ -517,7 +553,7 @@ impl<'a> ValidatedDocument<'a> {
                                     node.node.span(tree),
                                 )
                             };
-                            sink.push_span(id, node.node.span(tree));
+                            sink.push_span(id, node.node.span(tree), SpanRole::Primary);
                         }
                     }
 

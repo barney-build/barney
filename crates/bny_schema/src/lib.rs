@@ -40,7 +40,7 @@ mod registry;
 pub use registry::{LinkedSchemaRegistry, RegistryError, SchemaIndex, SchemaRegistry};
 
 mod validated;
-pub use validated::ValidatedDocument;
+pub use validated::{ValidatedDocument, ValidationError};
 
 mod value;
 pub use value::{AsBnyValueType, AsOptionalBnyValueType, BnyValueType, ValueError};

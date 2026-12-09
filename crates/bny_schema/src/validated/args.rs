@@ -3,7 +3,7 @@
 
 //! Processing of arguments for the ValidatedDocument
 
-use bny_diag::{BnyDiagnosticSink, Severity};
+use bny_diag::{BnyDiagnosticSink, Severity, SpanRole};
 use bny_slots::{Block, LinkedSlotStorage};
 use bny_syntax::{BnyArgumentRef, BnyNodeRef, BnyTree};
 
@@ -92,7 +92,7 @@ pub(super) fn validate(
                             }),
                             arg_ref.span(tree),
                         );
-                        sink.push_span(id, arg_ref.span(tree));
+                        sink.push_span(id, arg_ref.span(tree), SpanRole::Primary);
                     }
                 }
                 arg_first = next_arg

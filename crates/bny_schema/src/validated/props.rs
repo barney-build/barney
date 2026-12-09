@@ -3,7 +3,7 @@
 
 //! Processing of arguments for the ValidatedDocument
 
-use bny_diag::{BnyDiagnosticSink, Severity};
+use bny_diag::{BnyDiagnosticSink, Severity, SpanRole};
 use bny_slots::{Block, SlotStorage};
 use bny_syntax::{BnyNodeRef, BnyPropertyRef, BnyTree};
 
@@ -45,7 +45,7 @@ fn property_processor(
                 }),
                 node.span(tree),
             );
-            sink.push_span(id, disc_prop.value_span(tree));
+            sink.push_span(id, disc_prop.value_span(tree), SpanRole::Primary);
             return PropertyMatchResult::Invalid;
         }
 
