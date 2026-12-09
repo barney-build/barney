@@ -13,6 +13,7 @@ use thiserror::Error;
 use unic_langid::LanguageIdentifier;
 
 pub use fluent::fluent_args as args;
+pub use fluent_bundle::FluentArgs as Args;
 pub use unic_langid::langid;
 
 #[derive(Debug, Error)]
