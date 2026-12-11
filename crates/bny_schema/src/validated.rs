@@ -325,19 +325,23 @@ impl<'a> ValidatedDocument<'a> {
                         let parent_node = arena[parent.0].get();
                         parent_node.node.span(tree)
                     } else {
-                        frame.node.span(tree)
+                        tree.span()
                     };
 
                     let id = sink.push(
                         Severity::Error,
                         SchemaDiagnostic::Node(NodeDiagnostic::InvalidId {
                             id: frame.node.name(tree),
+                            parent: frame.arena_base.map(|a| arena[a.0].get().node.name(tree)),
                         }),
                         parent_span,
                     );
+
                     sink.push_span(id, frame.node.id_span(tree), SpanRole::Primary);
-                    if parent_span != frame.node.span(tree) {
-                        sink.push_span(id, parent_span, SpanRole::Context);
+                    sink.push_span(id, parent_span, SpanRole::Context);
+
+                    if frame.node.children(tree).count() > 0 {
+                        sink.push_span(id, frame.node.span(tree), SpanRole::Suppressed);
                     }
                 }
             }
@@ -381,9 +385,9 @@ impl<'a> ValidatedDocument<'a> {
                                         min: min as usize,
                                         occurs: count as usize,
                                     }),
-                                    (0usize, 0usize).into(),
+                                    tree.span(),
                                 );
-                                sink.push_span(id, (0usize, 0usize).into(), SpanRole::Primary);
+                                sink.push_span(id, tree.span(), SpanRole::Primary);
                             }
                         }
                         crate::OccurrenceError::MaximumExceeded(max, count) => {
@@ -509,10 +513,9 @@ impl<'a> ValidatedDocument<'a> {
                         }
                         let mapped = argument_matches.iter(node.args, arg.local_index).count();
                         let parent_span = if let Some(parent) = parent_match {
-                            let parent_node = arena[parent.0].get();
-                            parent_node.node.span(tree)
+                            arena[parent.0].get().node.span(tree)
                         } else {
-                            node.node.span(tree)
+                            tree.span()
                         };
                         if mapped < 1 {
                             let id = sink.push(

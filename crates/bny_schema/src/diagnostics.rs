@@ -46,7 +46,10 @@ pub enum ArgumentDiagnostic {
 #[derive(Debug, Clone)]
 pub enum NodeDiagnostic {
     /// Invalid / illegal ID
-    InvalidId { id: StringId },
+    InvalidId {
+        id: StringId,
+        parent: Option<StringId>,
+    },
 
     OccurrenceRangeMismatch {
         id: Option<StringId>,
