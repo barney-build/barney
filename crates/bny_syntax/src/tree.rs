@@ -27,6 +27,7 @@ impl<'a> BnyNode {
         args: Option<NodeId>,
         props: Option<NodeId>,
         intern: &'a mut BnyInterner,
+        origin: usize,
     ) -> Self {
         let name = intern.intern(raw.name().value());
         let tag = raw.ty().map(|i| intern.intern(i.value()));
@@ -36,8 +37,16 @@ impl<'a> BnyNode {
             tag,
             args,
             props,
-            span: raw.span().into(),
-            id_span: raw.name().span().into(),
+            span: Span {
+                origin,
+                start: raw.span().offset(),
+                end: raw.span().offset() + raw.span().len(),
+            },
+            id_span: Span {
+                origin,
+                start: raw.name().span().offset(),
+                end: raw.name().span().offset() + raw.name().span().len(),
+            },
         }
     }
 }

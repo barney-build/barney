@@ -3,7 +3,7 @@
 
 //! Syntax document
 
-use bny_diag::{BnyDiagnosticSink, SpanRole};
+use bny_diag::{BnyDiagnosticSink, Span, SpanRole};
 use indextree::{Arena, NodeId};
 use kdl::{KdlDocument, KdlNode};
 
@@ -45,6 +45,7 @@ impl BnySpec {
         node: KdlNode,
         parent_id: Option<NodeId>,
         intern: &mut BnyInterner,
+        origin: usize,
     ) -> NodeId {
         let mut args_id: Option<NodeId> = None;
         let mut args_id_first: Option<NodeId> = None;
@@ -59,9 +60,21 @@ impl BnySpec {
                     let prop = BnyProperty {
                         name: intern.intern(name.value()),
                         value: entry.value().into(),
-                        span: entry.span().into(),
-                        name_span: name.span().into(),
-                        value_span: entry.span().into(),
+                        span: Span {
+                            origin,
+                            start: entry.span().offset(),
+                            end: entry.span().offset() + entry.span().len(),
+                        },
+                        name_span: Span {
+                            origin,
+                            start: name.span().offset(),
+                            end: name.span().offset() + name.span().len(),
+                        },
+                        value_span: Span {
+                            origin,
+                            start: entry.span().offset(),
+                            end: entry.span().offset() + entry.span().len(),
+                        },
                     };
                     props_id = match props_id {
                         Some(id) => Some(id.insert_after_value(prop, props)),
@@ -77,7 +90,11 @@ impl BnySpec {
                 None => {
                     let arg = BnyArgument {
                         value: entry.value().into(),
-                        span: entry.span().into(),
+                        span: Span {
+                            origin,
+                            start: entry.span().offset(),
+                            end: entry.span().offset() + entry.span().len(),
+                        },
                     };
                     args_id = match args_id {
                         Some(id) => Some(id.insert_after_value(arg, args)),
@@ -90,7 +107,7 @@ impl BnySpec {
                 }
             }
         }
-        let node = BnyNode::from_kdl_node(&node, args_id_first, props_id_first, intern);
+        let node = BnyNode::from_kdl_node(&node, args_id_first, props_id_first, intern, origin);
 
         // Append into the parent scope if provided or create a new node
         if let Some(pid) = parent_id {
@@ -122,13 +139,29 @@ impl BnySpec {
                             message: e.message,
                             help: e.help,
                         },
-                        e.span.into(),
+                        Span {
+                            origin: self.origin,
+                            start: e.span.offset(),
+                            end: e.span.offset() + e.span.len(),
+                        },
                     );
-                    sink.push_span(id, e.span.into(), SpanRole::Primary);
+                    sink.push_span(
+                        id,
+                        Span {
+                            origin: self.origin,
+                            start: e.span.offset(),
+                            end: e.span.offset() + e.span.len(),
+                        },
+                        SpanRole::Primary,
+                    );
                 }
                 return BnyTree {
                     contents: self.contents,
-                    span: (0, 0).into(),
+                    span: Span {
+                        origin: self.origin,
+                        start: 0,
+                        end: 0,
+                    },
                     arena,
                     args,
                     props,
@@ -142,8 +175,15 @@ impl BnySpec {
 
         while let Some((mut node, parent)) = processing.pop() {
             let children = node.children_mut().take();
-            let node_id =
-                Self::process_node(&mut arena, &mut args, &mut props, node, parent, intern);
+            let node_id = Self::process_node(
+                &mut arena,
+                &mut args,
+                &mut props,
+                node,
+                parent,
+                intern,
+                self.origin,
+            );
 
             // steal completely
             if let Some(doc) = children {
@@ -152,7 +192,11 @@ impl BnySpec {
         }
         BnyTree {
             contents: self.contents,
-            span: span.into(),
+            span: Span {
+                origin: self.origin,
+                start: span.offset(),
+                end: span.offset() + span.len(),
+            },
             arena,
             args,
             props,
