@@ -11,4 +11,5 @@ command-compile = Compile `.bny` recipe files to binary form
             in turn helps us validate the schema, diagnostics, lowering, etc.
     .arg_file = Path to a `.bny` recipe on disk
 
-console-compile-status = Loading
+console-compile-status = idle
+    .loading = loading {$current} of {$total}
