@@ -12,6 +12,7 @@ use fluent_syntax::ast::Pattern;
 use thiserror::Error;
 use unic_langid::LanguageIdentifier;
 
+pub use fluent::FluentValue as Value;
 pub use fluent::fluent_args as args;
 pub use fluent_bundle::FluentArgs as Args;
 pub use unic_langid::langid;
@@ -72,6 +73,17 @@ impl LocalisationResource {
             .map_err(|_| Error::BundleErrors)?;
 
         Ok(Self { bundle })
+    }
+
+    /// expose fluent functions
+    pub fn add_function<F>(&mut self, name: &str, func: F) -> Result<(), Error>
+    where
+        F: for<'a> Fn(&[Value<'a>], &Args) -> Value<'a> + Sync + Send + 'static,
+    {
+        self.bundle
+            .add_function(name, func)
+            .map_err(|_| Error::ParsingErrors)?;
+        Ok(())
     }
 
     /// Retrieve a message
