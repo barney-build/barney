@@ -42,23 +42,27 @@ impl Display for Severity {
 }
 
 /// A source span
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Span(pub (usize, usize));
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Span {
+    pub origin: usize,
+    pub start: usize,
+    pub end: usize,
+}
 
 impl Span {
     /// Offset for this source span
     pub fn offset(&self) -> usize {
-        self.0.0
+        self.start
     }
 
     /// End of the span
     pub fn end(&self) -> usize {
-        self.0.1
+        self.end
     }
 
     /// Length of the source span
     pub fn len(&self) -> usize {
-        self.0.1 - self.0.0
+        self.end - self.start
     }
 
     /// Returns true if this is an empty span
@@ -67,22 +71,9 @@ impl Span {
     }
 }
 
-impl From<(usize, usize)> for Span {
-    fn from(value: (usize, usize)) -> Self {
-        Self(value)
-    }
-}
-
-// MIETTE HELPERS
-impl From<miette::SourceSpan> for Span {
-    fn from(value: miette::SourceSpan) -> Self {
-        Self((value.offset(), value.offset() + value.len()))
-    }
-}
-
 impl From<Span> for miette::SourceSpan {
     fn from(value: Span) -> Self {
-        Self::from(value.0)
+        Self::from((value.start, value.end))
     }
 }
 
@@ -117,4 +108,7 @@ pub enum SpanRole {
 
     /// defining context (ie within a node)
     Context,
+
+    /// visually suppressed as not allowed in evaluation
+    Suppressed,
 }

@@ -194,7 +194,23 @@ mod tests {
     #[test]
     fn test_basic_emit() {
         let mut sink: DiagnosticQueue<FakeError> = DiagnosticQueue::new();
-        let id = sink.push(crate::Severity::Error, FakeError::Main, (0, 20).into());
-        sink.push_span(id, (0, 4).into(), crate::SpanRole::Primary);
+        let id = sink.push(
+            crate::Severity::Error,
+            FakeError::Main,
+            crate::Span {
+                origin: 0,
+                start: 0,
+                end: 20,
+            },
+        );
+        sink.push_span(
+            id,
+            crate::Span {
+                origin: 0,
+                start: 0,
+                end: 4,
+            },
+            crate::SpanRole::Primary,
+        );
     }
 }
