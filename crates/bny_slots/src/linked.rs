@@ -3,7 +3,7 @@
 
 //! linked list semantics atop SlotStorage
 
-use std::{fmt::Debug, iter};
+use std::{fmt::Debug, iter, num::NonZeroUsize};
 
 use crate::{Block, SlotStorage};
 
@@ -17,10 +17,10 @@ where
     datum: Option<T>,
 
     // Next row in the list
-    next: Option<usize>,
+    next: Option<NonZeroUsize>,
 
     // Last row in the list
-    last: Option<usize>,
+    last: Option<NonZeroUsize>,
 }
 
 /// Wraps the SlotStorage to provide linked lists on rows
@@ -67,18 +67,21 @@ where
         } else {
             let region = self.allocate(1);
             let storage = &mut self.store.data;
+            let start_idx =
+                NonZeroUsize::new(region.0.start).expect("failed to use correct index!");
+
             debug_assert!(
                 storage[region.0.start].datum.is_none(),
-                "Cannot overwrite linked storage    "
+                "Cannot overwrite linked storage"
             );
 
             if let Some(last_idx) = storage[head_idx].last {
-                storage[last_idx].next.replace(region.0.start);
+                storage[last_idx.get()].next.replace(start_idx);
             } else {
-                storage[head_idx].next.replace(region.0.start);
+                storage[head_idx].next.replace(start_idx);
             }
             storage[region.0.start].datum.replace(datum);
-            storage[head_idx].last.replace(region.0.start);
+            storage[head_idx].last.replace(start_idx);
         }
     }
 
@@ -89,7 +92,7 @@ where
         } else {
             None
         };
-        iter::successors(item, |e| self.store.get(*e).next)
+        iter::successors(item, |e| self.store.get(*e).next.map(NonZeroUsize::get))
             .flat_map(|i| self.store.get(i).datum.as_ref())
     }
 }
@@ -105,11 +108,14 @@ where
 
 #[cfg(test)]
 mod test {
-    use crate::linked::LinkedSlotStorage;
+    use crate::linked::{LinkedSlotStorage, ListSlot};
 
     #[test]
     fn test_basic_rows() {
         let mut store: LinkedSlotStorage<u32> = LinkedSlotStorage::new();
+
+        // Tracking size reductions, started at 30 prior to nonzerousize change
+        assert_eq!(size_of::<ListSlot<u32>>(), 24);
 
         let block1 = store.allocate(3);
         let _block2 = store.allocate(3);
