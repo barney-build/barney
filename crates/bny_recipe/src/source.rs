@@ -85,8 +85,8 @@ pub static SCHEMA: SchemaDef<SourceKeys> =
             &NodeDef::new(SourceKeys::Release).occurrence(Occurrence::exactly(1)),
             &NodeDef::new(SourceKeys::Summary).occurrence(Occurrence::exactly(1)),
             &NodeDef::new(SourceKeys::Description)
-                .occurrence(Occurrence::minimum(1))
-                .arguments(&[ArgumentDef::variadic::<&str>(SourceKeys::DescriptionVal)]),
+                .occurrence(Occurrence::exactly(1))
+                .arguments(&[ArgumentDef::positional::<&str>(SourceKeys::DescriptionVal)]),
             &NodeDef::new(SourceKeys::Properties).occurrence(Occurrence::maximum(1)),
             &NodeDef::new(SourceKeys::Variant),
             &NodeDef::new(SourceKeys::Requires).occurrence(Occurrence::maximum(1)),
@@ -121,7 +121,7 @@ mod tests {
                 release 1
 
                 summary "Some kinda summary"
-                description Some kinda description
+                description "Some kinda description"
                 sources {
                     fetch "https://blahblah.org" sha256sum="i r a hashsum"
                 }
