@@ -142,7 +142,9 @@ fn update_ui(
         }
         CompileMessage::AddDiagnostic(msg) => {
             let cleansed = String::from_utf8_lossy_owned(msg).into_text().unwrap();
-            term.insert_before(cleansed.height() as u16, |f| cleansed.render(*f.area(), f))?;
+            term.insert_before(cleansed.height() as u16 + 1, |f| {
+                cleansed.render(*f.area(), f)
+            })?;
         }
         CompileMessage::UpdateStatus(status) => {
             state.status = status;
