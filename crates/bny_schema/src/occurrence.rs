@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Ikey Doherty
 // SPDX-License-Identifier: MPL-2.0
 
+use std::fmt::Debug;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -22,7 +23,7 @@ pub enum OccurrenceError {
 pub struct Occurrence(OccurrenceKind);
 
 #[derive(Debug, Clone, Copy, Default)]
-enum OccurrenceKind {
+pub(crate) enum OccurrenceKind {
     #[default]
     Unbounded,
     Exactly(u16),
@@ -71,10 +72,107 @@ impl Occurrence {
             }
         }
     }
+
+    /// Return a validator iterator for the incoming iterator
+    pub fn validator<N, K>(&self, nodes: N) -> impl Iterator<Item = OccurrenceRange<K>>
+    where
+        N: IntoIterator<IntoIter: ExactSizeIterator, Item = K>,
+    {
+        let nodes = nodes.into_iter();
+        let n_nodes = nodes.len();
+        OccurrenceValidator {
+            nodes,
+            kind: self.0,
+            index: 0,
+            total: n_nodes,
+        }
+    }
 }
+
+// Encapsulate an incoming iterator to handle occurrence range mapping and
+// mark each visit with a range check
+pub struct OccurrenceValidator<N, K>
+where
+    N: ExactSizeIterator<Item = K>,
+{
+    // incoming iterator of node mapped to optional parent node
+    nodes: N,
+
+    // kind of occurrence
+    kind: OccurrenceKind,
+
+    // enumeration index
+    index: usize,
+
+    total: usize,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum OccurrenceRange<K> {
+    Inside(K),
+    Below(K),
+    Above(K),
+}
+
+impl<N, K> Iterator for OccurrenceValidator<N, K>
+where
+    N: ExactSizeIterator<Item = K>,
+{
+    type Item = OccurrenceRange<K>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let nodes = self.nodes.next()?;
+
+        let result = match self.kind {
+            OccurrenceKind::Unbounded => OccurrenceRange::Inside(nodes),
+            OccurrenceKind::Exactly(req) => match self.total {
+                i if i == req as usize => OccurrenceRange::Inside(nodes),
+                i if i < req as usize => OccurrenceRange::Below(nodes),
+                _ => {
+                    if self.index < req as usize {
+                        OccurrenceRange::Inside(nodes)
+                    } else {
+                        OccurrenceRange::Above(nodes)
+                    }
+                }
+            },
+            OccurrenceKind::Minimum(min) => match self.total {
+                i if i >= min as usize => OccurrenceRange::Inside(nodes),
+                _ => OccurrenceRange::Below(nodes),
+            },
+            OccurrenceKind::Between(min, max) => match self.total {
+                i if (min as usize..=max as usize).contains(&i) => OccurrenceRange::Inside(nodes),
+                i if i < min as usize => OccurrenceRange::Below(nodes),
+                _ => {
+                    if self.index < max as usize {
+                        OccurrenceRange::Inside(nodes)
+                    } else {
+                        OccurrenceRange::Above(nodes)
+                    }
+                }
+            },
+            OccurrenceKind::Maximum(max) => match self.total {
+                i if i < max as usize => OccurrenceRange::Inside(nodes),
+                _ => {
+                    if self.index < max as usize {
+                        OccurrenceRange::Inside(nodes)
+                    } else {
+                        OccurrenceRange::Above(nodes)
+                    }
+                }
+            },
+        };
+        self.index += 1;
+        Some(result)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::Occurrence;
+    use crate::{
+        Occurrence,
+        occurrence::OccurrenceRange::{Above, Below, Inside},
+    };
 
     #[test]
     fn test_occurrence() {
@@ -101,5 +199,29 @@ mod tests {
         let rng5 = Occurrence::unbounded();
         assert!(rng5.validate(0).is_ok());
         assert!(rng5.validate(240).is_ok());
+    }
+
+    #[test]
+    fn test_range() {
+        let rng1 = Occurrence::unbounded()
+            .validator(&[1, 2, 3])
+            .collect::<Vec<_>>();
+
+        assert_eq!(rng1, &[Inside(&1), Inside(&2), Inside(&3)]);
+
+        let rng2 = Occurrence::minimum(2)
+            .validator(&[2, 3, 4])
+            .collect::<Vec<_>>();
+        assert_eq!(rng2, &[Inside(&2), Inside(&3), Inside(&4)]);
+
+        let rng3 = Occurrence::exactly(2)
+            .validator(&[1, 2, 3])
+            .collect::<Vec<_>>();
+        assert_eq!(rng3, &[Inside(&1), Inside(&2), Above(&3)]);
+
+        let rng4 = Occurrence::minimum(5)
+            .validator(&[1, 2, 3, 4])
+            .collect::<Vec<_>>();
+        assert_eq!(rng4, &[Below(&1), Below(&2), Below(&3), Below(&4)]);
     }
 }
