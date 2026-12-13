@@ -20,11 +20,11 @@ where
 
 /// An allocation block
 #[derive(Debug, Copy, Clone)]
-pub struct Block(pub Range<usize>);
+pub struct Block(pub Range<u32>);
 
 impl Block {
     /// Returns the block length
-    pub fn len(&self) -> usize {
+    pub fn len(&self) -> u32 {
         self.0.end - self.0.start
     }
 
@@ -35,9 +35,9 @@ impl Block {
 }
 
 impl IntoIterator for &Block {
-    type Item = usize;
+    type Item = u32;
 
-    type IntoIter = RangeIter<usize>;
+    type IntoIter = RangeIter<u32>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.0.iter()
@@ -54,34 +54,34 @@ where
     }
 
     /// Allocate a block and return the storage mapping
-    pub fn allocate<F>(&mut self, many: usize, f: F) -> Block
+    pub fn allocate<F>(&mut self, many: u32, f: F) -> Block
     where
         F: FnMut() -> T,
     {
         let block = Block(Range {
-            start: self.data.len(),
-            end: self.data.len() + many,
+            start: self.data.len() as u32,
+            end: self.data.len() as u32 + many,
         });
-        self.data.resize_with(self.data.len() + many, f);
+        self.data.resize_with(self.data.len() + (many as usize), f);
         block
     }
 
     /// Set the value at index within the block to datum
-    pub fn set(&mut self, index: usize, datum: T) {
-        debug_assert!(index < self.data.len());
-        self.data[index] = datum;
+    pub fn set(&mut self, index: u32, datum: T) {
+        debug_assert!(index < self.data.len() as u32);
+        self.data[index as usize] = datum;
     }
 
     /// Retrieve reference to value at index within block
-    pub fn get(&self, index: usize) -> &T {
-        debug_assert!(index < self.data.len());
-        &self.data[index]
+    pub fn get(&self, index: u32) -> &T {
+        debug_assert!(index < self.data.len() as u32);
+        &self.data[index as usize]
     }
 
     /// Retrieve mutable reference to value at index within block
-    pub fn get_mut(&mut self, index: usize) -> &mut T {
-        debug_assert!(index < self.data.len());
-        &mut self.data[index]
+    pub fn get_mut(&mut self, index: u32) -> &mut T {
+        debug_assert!(index < self.data.len() as u32);
+        &mut self.data[index as usize]
     }
 
     /// Iterate the items
