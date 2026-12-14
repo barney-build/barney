@@ -16,7 +16,7 @@ where
 {
     pub(crate) severity: Severity,
     pub(crate) datum: T,
-    pub(crate) labels: Option<usize>,
+    pub(crate) labels: Option<u32>,
     pub(crate) span: Span,
 }
 
@@ -123,8 +123,8 @@ where
             .map(|(id, _)| BnyDiagnosticRef {
                 _phantom: PhantomData {},
                 id: DiagnosticId(Block(Range {
-                    start: id,
-                    end: id + 1,
+                    start: id as u32,
+                    end: id as u32 + 1,
                 })),
             })
     }

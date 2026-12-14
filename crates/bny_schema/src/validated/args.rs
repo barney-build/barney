@@ -60,7 +60,7 @@ pub(super) fn validate(
     sink: &mut impl BnyDiagnosticSink<SchemaDiagnostic>,
 ) -> Block {
     // Reserve arguments..
-    let n_arg = rule.arguments(schema, node_spec).count();
+    let n_arg = rule.arguments(schema, node_spec).count() as u32;
     let a_block = storage.allocate(n_arg);
 
     let mut arguments = node.arguments(tree);
@@ -80,7 +80,7 @@ pub(super) fn validate(
                     BnyValueType::from_syntax_value(arg_ref.value(tree), arg_rule.kind);
                 match encountered_type {
                     // Valid, push
-                    Ok(_) => storage.push(a_block, arg_rule.local_index, arg_ref),
+                    Ok(_) => storage.push(a_block, arg_rule.local_index as u32, arg_ref),
                     // Invalid, drop
                     Err(_) => {
                         let id = sink.push(

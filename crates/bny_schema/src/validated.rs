@@ -205,7 +205,7 @@ impl<'a> ValidatedDocument<'a> {
         let n_roots = Self::count_slot_storage(registry.entry(), registry.entry().rules());
 
         let mut slots = LinkedSlotStorage::new();
-        let root_slots = slots.allocate(n_roots);
+        let root_slots = slots.allocate(n_roots as u32);
         let mut property_matches = SlotStorage::new();
         let mut argument_matches = LinkedSlotStorage::new();
 
@@ -273,7 +273,7 @@ impl<'a> ValidatedDocument<'a> {
                         root_slots
                     };
 
-                    let child_block = slots.allocate(our_child_count);
+                    let child_block = slots.allocate(our_child_count as u32);
 
                     let matched_node = Match {
                         child_block,
@@ -294,7 +294,7 @@ impl<'a> ValidatedDocument<'a> {
 
                     // Do not push empty blocks!
                     if !slot_range.is_empty() {
-                        slots.push(slot_range, index, MatchId(parent_node));
+                        slots.push(slot_range, index as u32, MatchId(parent_node));
                     }
 
                     work_queue.extend(frame.node.children(tree).map(move |n| ValidationFrame {
@@ -359,7 +359,7 @@ impl<'a> ValidatedDocument<'a> {
         while let Some((rule, index, block, parent_match)) = frames.pop_front() {
             let schema = &registry.schemas[index.0];
             if let RuleSpec::MatchNode(node_spec) = rule.rule(schema) {
-                let occurs = slots.iter(block, node_spec.local_index).count() as u8;
+                let occurs = slots.iter(block, node_spec.local_index as u32).count() as u8;
                 if let Err(e) = node_spec.occurrence.validate(occurs) {
                     match e {
                         crate::OccurrenceError::MinimumNotMet(min, count) => {
@@ -391,7 +391,9 @@ impl<'a> ValidatedDocument<'a> {
                             }
                         }
                         crate::OccurrenceError::MaximumExceeded(max, count) => {
-                            for item in slots.iter(block, node_spec.local_index).skip(max as usize)
+                            for item in slots
+                                .iter(block, node_spec.local_index as u32)
+                                .skip(max as usize)
                             {
                                 let node = arena[item.0].get();
                                 // Error per invalid
@@ -405,7 +407,7 @@ impl<'a> ValidatedDocument<'a> {
                                     node.node.span(tree),
                                 );
                                 sink.push_span(id, node.node.span(tree), SpanRole::Primary);
-                                for span_item in slots.iter(block, node_spec.local_index) {
+                                for span_item in slots.iter(block, node_spec.local_index as u32) {
                                     let span_node = arena[span_item.0].get();
                                     sink.push_span(
                                         id,
@@ -416,7 +418,8 @@ impl<'a> ValidatedDocument<'a> {
                             }
                         }
                         crate::OccurrenceError::ExactlyOnly(ex, count) => {
-                            for (idx, item) in slots.iter(block, node_spec.local_index).enumerate()
+                            for (idx, item) in
+                                slots.iter(block, node_spec.local_index as u32).enumerate()
                             {
                                 let node = arena[item.0].get();
                                 // Anything not matching is errnonous
@@ -433,7 +436,8 @@ impl<'a> ValidatedDocument<'a> {
                                         node.node.span(tree),
                                     );
                                     sink.push_span(id, node.node.span(tree), SpanRole::Secondary);
-                                    for span_item in slots.iter(block, node_spec.local_index) {
+                                    for span_item in slots.iter(block, node_spec.local_index as u32)
+                                    {
                                         let span_node = arena[span_item.0].get();
                                         sink.push_span(
                                             id,
@@ -447,7 +451,7 @@ impl<'a> ValidatedDocument<'a> {
                         crate::OccurrenceError::RangeOnly(min, max, count) => {
                             // Not enough
                             if count < min {
-                                for item in slots.iter(block, node_spec.local_index) {
+                                for item in slots.iter(block, node_spec.local_index as u32) {
                                     let node = arena[item.0].get();
                                     let id = sink.push(
                                         Severity::Error,
@@ -462,7 +466,7 @@ impl<'a> ValidatedDocument<'a> {
                                         node.node.span(tree),
                                     );
                                     sink.push_span(id, node.node.span(tree), SpanRole::Primary);
-                                    for span in slots.iter(block, node_spec.local_index) {
+                                    for span in slots.iter(block, node_spec.local_index as u32) {
                                         let span_node = arena[span.0].get();
                                         sink.push_span(
                                             id,
@@ -473,8 +477,9 @@ impl<'a> ValidatedDocument<'a> {
                                 }
                             // Too many
                             } else {
-                                for item in
-                                    slots.iter(block, node_spec.local_index).skip(max as usize)
+                                for item in slots
+                                    .iter(block, node_spec.local_index as u32)
+                                    .skip(max as usize)
                                 {
                                     let node = arena[item.0].get();
                                     let id = sink.push(
@@ -490,7 +495,7 @@ impl<'a> ValidatedDocument<'a> {
                                         node.node.span(tree),
                                     );
                                     sink.push_span(id, node.node.span(tree), SpanRole::Primary);
-                                    for span in slots.iter(block, node_spec.local_index) {
+                                    for span in slots.iter(block, node_spec.local_index as u32) {
                                         let span_node = arena[span.0].get();
                                         sink.push_span(
                                             id,
@@ -505,13 +510,15 @@ impl<'a> ValidatedDocument<'a> {
                 }
 
                 // For all of the children we'll now walk all of the rules :3
-                for child in slots.iter(block, node_spec.local_index) {
+                for child in slots.iter(block, node_spec.local_index as u32) {
                     let node = arena[child.0].get();
                     for arg in rule.arguments(schema, node_spec) {
                         if !arg.required {
                             continue;
                         }
-                        let mapped = argument_matches.iter(node.args, arg.local_index).count();
+                        let mapped = argument_matches
+                            .iter(node.args, arg.local_index as u32)
+                            .count();
                         let parent_span = if let Some(parent) = parent_match {
                             arena[parent.0].get().node.span(tree)
                         } else {
@@ -534,7 +541,8 @@ impl<'a> ValidatedDocument<'a> {
                         if !prop.required {
                             continue;
                         }
-                        let mapped = property_matches.get(node.props.0.start + prop.local_index);
+                        let mapped =
+                            property_matches.get(node.props.0.start + prop.local_index as u32);
                         if mapped.is_none() {
                             let id = if let Some(id) = prop.id {
                                 sink.push(
@@ -631,7 +639,7 @@ impl<'a> ValidatedDocument<'a> {
 
         let result = self
             .slots
-            .iter(head_block, local_offset as usize)
+            .iter(head_block, local_offset as u32)
             .map(|m| ValidatedNode {
                 matched: *m,
                 doc: self,
@@ -689,7 +697,7 @@ impl<'a> ValidatedDocument<'a> {
 
         let arg_rule = self.registry.schemas[schema.0]
             .args
-            .get(arg_defs.0.start + local_offset as usize);
+            .get(arg_defs.0.start + local_offset as u32);
 
         // ensure we respect variadic args
         match arg_rule.arg_kind {
@@ -711,7 +719,7 @@ impl<'a> ValidatedDocument<'a> {
 
         let m = self
             .argument_matches
-            .iter(node.args, local_offset as usize)
+            .iter(node.args, local_offset as u32)
             .map(|m| m.value(self.tree))
             .flat_map(|v| K::from_processed_value(Some(v)).ok());
         Ok(m)
@@ -743,7 +751,7 @@ impl<'a> ValidatedDocument<'a> {
 
         let property_rule = self.registry.schemas[schema.0]
             .props
-            .get(prop_defs.0.start + local_offset as usize);
+            .get(prop_defs.0.start + local_offset as u32);
 
         if property_rule.required != K::REQUIRED {
             return Err(ValidationError::WrongCardinality);
@@ -757,7 +765,7 @@ impl<'a> ValidatedDocument<'a> {
             });
         }
 
-        let slot_idx = node.props.0.start + local_offset as usize;
+        let slot_idx = node.props.0.start + local_offset as u32;
         let property = self.property_matches.get(slot_idx);
         let value = property.map(|p| p.value(self.tree));
         Ok(K::from_processed_value(value)?)

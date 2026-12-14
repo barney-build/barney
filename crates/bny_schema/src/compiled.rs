@@ -139,10 +139,10 @@ impl BnySchema {
         match node.props() {
             // Explicit property rules
             Some(props) => {
-                let property_block = property_rules.allocate(props.len(), Default::default);
+                let property_block = property_rules.allocate(props.len() as u32, Default::default);
                 for (prop_idx, prop) in props.iter().enumerate() {
                     property_rules.set(
-                        property_block.0.start + prop_idx,
+                        property_block.0.start + prop_idx as u32,
                         prop.spec(intern, prop_idx),
                     );
                 }
@@ -160,9 +160,9 @@ impl BnySchema {
         match node.args() {
             // Explicit property rules
             Some(args) => {
-                let arg_block = argument_rules.allocate(args.len(), Default::default);
+                let arg_block = argument_rules.allocate(args.len() as u32, Default::default);
                 for (arg_idx, arg) in args.iter().enumerate() {
-                    argument_rules.set(arg_block.0.start + arg_idx, arg.spec(arg_idx));
+                    argument_rules.set(arg_block.0.start + arg_idx as u32, arg.spec(arg_idx));
                 }
                 Some(arg_block)
             }

@@ -68,7 +68,7 @@ pub(super) fn validate(
 ) -> Block {
     // Reserve property slots
     let n_prop = rule.properties(schema, node_spec).count();
-    let p_block = storage.allocate(n_prop, || None);
+    let p_block = storage.allocate(n_prop as u32, || None);
 
     // Find all matching property rules
     for prop in rule.properties(schema, node_spec) {
@@ -78,7 +78,7 @@ pub(super) fn validate(
             PropertyMatchResult::Invalid => None,
             PropertyMatchResult::Unmatched => None,
         };
-        storage.set(p_block.0.start + prop.local_index, stored);
+        storage.set(p_block.0.start + prop.local_index as u32, stored);
     }
 
     p_block
