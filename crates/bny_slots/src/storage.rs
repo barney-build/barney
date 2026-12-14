@@ -74,6 +74,7 @@ where
 
     /// Retrieve reference to value at index within block
     pub fn get(&self, index: u32) -> &T {
+        eprintln!("requesting: {index:?}");
         debug_assert!(index < self.data.len() as u32);
         &self.data[index as usize]
     }

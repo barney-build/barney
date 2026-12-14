@@ -3,7 +3,7 @@
 
 //! linked list semantics atop SlotStorage
 
-use std::{fmt::Debug, iter, num::NonZeroU32};
+use std::{fmt::Debug, num::NonZeroU32};
 
 use crate::{Block, SlotStorage};
 
@@ -21,6 +21,9 @@ where
 
     // Last row in the list
     last: Option<NonZeroU32>,
+
+    // Total length of the chain
+    length: NonZeroU32,
 }
 
 /// Wraps the SlotStorage to provide linked lists on rows
@@ -48,6 +51,7 @@ where
             datum: None,
             next: None,
             last: None,
+            length: NonZeroU32::MIN,
         })
     }
 
@@ -81,20 +85,60 @@ where
             }
             storage[region.0.start as usize].datum.replace(datum);
             storage[head_idx as usize].last.replace(start_idx);
+            storage[head_idx as usize].length = storage[head_idx as usize].length.saturating_add(1);
         }
     }
 
-    /// iterate all the chains
-    pub fn iter(&self, head_block: Block, index: u32) -> impl Iterator<Item = &T> {
-        let item = if head_block.0.start + index < self.store.len() as u32 {
-            Some(head_block.0.start + index)
+    /// iterate full chains of bucket + offset
+    pub fn iter<'a>(&'a self, head_block: Block, index: u32) -> ChainIter<'a, T> {
+        // unusable iterator if out of bounds, ie instantly none/empty
+        if head_block.0.start + index < self.store.len() as u32 {
+            let head: &ListSlot<T> = self.store.get(head_block.0.start + index);
+            let length = head.length.get();
+            ChainIter {
+                parent: self,
+                index: Some(head_block.0.start + index),
+                remaining: length as usize,
+            }
         } else {
-            None
-        };
-        iter::successors(item, |e| self.store.get(*e).next.map(NonZeroU32::get))
-            .flat_map(|i| self.store.get(i).datum.as_ref())
+            ChainIter {
+                parent: self,
+                index: None,
+                remaining: 0,
+            }
+        }
     }
 }
+
+/// An exact size iterator for linked slot storage
+pub struct ChainIter<'a, T>
+where
+    T: Debug,
+{
+    parent: &'a LinkedSlotStorage<T>,
+    index: Option<u32>,
+    remaining: usize,
+}
+
+impl<'a, T> Iterator for ChainIter<'a, T>
+where
+    T: Debug,
+{
+    type Item = &'a T;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let item = self.parent.store.get(self.index?);
+        self.index = item.next.map(|i| i.get());
+        self.remaining = self.remaining.saturating_sub(1);
+        item.datum.as_ref()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.remaining, Some(self.remaining))
+    }
+}
+
+impl<'a, T> ExactSizeIterator for ChainIter<'a, T> where T: Debug {}
 
 impl<T> Default for LinkedSlotStorage<T>
 where
@@ -115,7 +159,7 @@ mod test {
 
         // Tracking size reductions, started at 30 prior to nonzerousize change
         // 24 at NonZeroUSize, 16 at NonZeroU32
-        assert_eq!(size_of::<ListSlot<u32>>(), 16);
+        assert_eq!(size_of::<ListSlot<u32>>(), 20);
 
         let block1 = store.allocate(3);
         let _block2 = store.allocate(3);
@@ -127,6 +171,8 @@ mod test {
         store.push(block1, 0, 5);
         store.push(block1, 1, 6);
         store.push(block1, 1, 7);
+
+        assert_eq!(store.iter(block1, 1).len(), 3);
 
         let chain1 = store.iter(block1, 0).collect::<Vec<_>>();
         let chain2 = store.iter(block1, 1).collect::<Vec<_>>();
