@@ -23,7 +23,7 @@ pub enum OccurrenceError {
 pub struct Occurrence(OccurrenceKind);
 
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) enum OccurrenceKind {
+pub enum OccurrenceKind {
     #[default]
     Unbounded,
     Exactly(u16),
@@ -85,7 +85,13 @@ impl Occurrence {
             kind: self.0,
             index: 0,
             total: n_nodes,
+            had_missing: false,
         }
+    }
+
+    /// Returns the kind of occurrence
+    pub fn kind(&self) -> OccurrenceKind {
+        self.0
     }
 }
 
@@ -105,6 +111,8 @@ where
     index: usize,
 
     total: usize,
+
+    had_missing: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -112,6 +120,7 @@ pub enum OccurrenceRange<K> {
     Inside(K),
     Below(K),
     Above(K),
+    Missing,
 }
 
 impl<N, K> Iterator for OccurrenceValidator<N, K>
@@ -121,6 +130,26 @@ where
     type Item = OccurrenceRange<K>;
 
     fn next(&mut self) -> Option<Self::Item> {
+        // indicate missing range of nodes
+        if self.total == 0 && !self.had_missing {
+            self.had_missing = true;
+            match self.kind {
+                OccurrenceKind::Minimum(n) => {
+                    if n > 0 {
+                        return Some(OccurrenceRange::Missing);
+                    }
+                }
+                OccurrenceKind::Exactly(n) => {
+                    if n > 0 {
+                        return Some(OccurrenceRange::Missing);
+                    }
+                }
+                OccurrenceKind::Between(n, _) if n > 0 => {
+                    return Some(OccurrenceRange::Missing);
+                }
+                _ => {}
+            }
+        }
         let nodes = self.nodes.next()?;
 
         let result = match self.kind {
