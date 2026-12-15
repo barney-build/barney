@@ -27,7 +27,7 @@ mod node;
 pub use node::NodeDef;
 
 mod occurrence;
-pub use occurrence::{Occurrence, OccurrenceError, OccurrenceKind, OccurrenceRange};
+pub use occurrence::{Occurrence, OccurrenceKind, OccurrenceRange};
 
 mod rule;
 pub use rule::Rule;
