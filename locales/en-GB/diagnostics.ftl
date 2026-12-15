@@ -16,3 +16,11 @@ label-in-node = while processing '{ NODE($parent) }'
     .root = while processing the { NODE("root document") }
 
 label-suppressed = ignoring everything under '{ ERROR($id) }'
+
+diag-occurrence-missing = Missing node '{ NODE($id) }'
+    .label = Missing child node here
+    .label-merged = Missing child node '{ NODE($id) }'
+
+diag-occurrence-invalid = Invalid occurrence for node '{ NODE($id) }'
+    .label = Invalid occurrence on this node
+    .label-merged = Invalid occurrence for node '{ NODE($id) }'

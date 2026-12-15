@@ -5,7 +5,7 @@
 
 use bny_diag::{DiagnosticLabel, Span, SpanRole};
 use bny_i18n::{LocalisationResource, Location, langid};
-use bny_schema::{NodeDiagnostic, SchemaDiagnostic};
+use bny_schema::{NodeDiagnostic, OccurrenceDiagnostic, SchemaDiagnostic};
 use bny_syntax::{BnyInterner, SyntaxError};
 
 /// Return a new instance of the fallback locale bundle
@@ -52,6 +52,9 @@ impl ReadableDiagnostic for SchemaDiagnostic {
             }
             SchemaDiagnostic::Node(diag) => {
                 PackedRenderer::from_node_diagnostic(intern, diag, merged)
+            }
+            SchemaDiagnostic::Occurrence(diag) => {
+                PackedRenderer::from_occurrence_diagnostic(intern, diag, merged)
             }
             _ => PackedRenderer::default(),
         };
@@ -170,8 +173,50 @@ impl<'a> PackedRenderer<'a> {
                 ]),
                 ..Default::default()
             },
-            _ => PackedRenderer {
-                message_id: "label-here",
+        }
+    }
+
+    fn from_occurrence_diagnostic(
+        intern: &'a BnyInterner,
+        diag: &OccurrenceDiagnostic,
+        merged: Option<usize>,
+    ) -> Self {
+        match diag {
+            // missing occurrence entirely
+            OccurrenceDiagnostic::Missing { id, parent, .. } => Self {
+                primary_id: merged
+                    .map(|_| "diag-occurrence-missing.label-merged")
+                    .unwrap_or_else(|| "diag-occurrence-missing.label"),
+                message_id: "diag-occurrence-missing",
+                context_id: Some(
+                    parent
+                        .map(|_| "label-in-node")
+                        .unwrap_or_else(|| "label-in-node.root"),
+                ),
+                arguments: Some(bny_i18n::args![
+                    "id" => id.map(|i|intern.resolve(i)),
+                    "merged" => merged.unwrap_or(0),
+                    "parent" => parent.map(|p|intern.resolve(p)),
+                ]),
+                ..Default::default()
+            },
+            // invalid occurrence
+            // TODO: More specific occurrence *kind* errors
+            OccurrenceDiagnostic::Invalid { id, parent, .. } => Self {
+                primary_id: merged
+                    .map(|_| "diag-occurrence-invalid.label-merged")
+                    .unwrap_or_else(|| "diag-occurrence-invalid.label"),
+                message_id: "diag-occurrence-invalid",
+                context_id: Some(
+                    parent
+                        .map(|_| "label-in-node")
+                        .unwrap_or_else(|| "label-in-node.root"),
+                ),
+                arguments: Some(bny_i18n::args![
+                    "id" => intern.resolve(*id),
+                    "merged" => merged.unwrap_or(0),
+                    "parent" => parent.map(|p|intern.resolve(p)),
+                ]),
                 ..Default::default()
             },
         }
