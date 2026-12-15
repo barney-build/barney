@@ -94,6 +94,13 @@ where
         // unusable iterator if out of bounds, ie instantly none/empty
         if head_block.0.start + index < self.store.len() as u32 {
             let head: &ListSlot<T> = self.store.get(head_block.0.start + index);
+            if head.datum.is_none() {
+                return ChainIter {
+                    parent: self,
+                    index: None,
+                    remaining: 0,
+                };
+            }
             let length = head.length.get();
             ChainIter {
                 parent: self,
