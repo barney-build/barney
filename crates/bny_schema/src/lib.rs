@@ -13,7 +13,9 @@ mod compiled;
 pub use compiled::{BnySchema, BnySchemaId, SchemaError};
 
 mod diagnostics;
-pub use diagnostics::{ArgumentDiagnostic, NodeDiagnostic, PropertyDiagnostic, SchemaDiagnostic};
+pub use diagnostics::{
+    ArgumentDiagnostic, NodeDiagnostic, OccurrenceDiagnostic, PropertyDiagnostic, SchemaDiagnostic,
+};
 
 mod key;
 pub use key::*;
@@ -25,7 +27,7 @@ mod node;
 pub use node::NodeDef;
 
 mod occurrence;
-pub use occurrence::{Occurrence, OccurrenceError};
+pub use occurrence::{Occurrence, OccurrenceError, OccurrenceKind, OccurrenceRange};
 
 mod rule;
 pub use rule::Rule;

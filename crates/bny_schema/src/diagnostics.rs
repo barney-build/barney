@@ -6,7 +6,7 @@
 use bny_diag::BnyDiagnostic;
 use bny_syntax::StringId;
 
-use crate::BnyValueType;
+use crate::{BnyValueType, OccurrenceKind};
 
 #[derive(Debug, Clone)]
 pub enum PropertyDiagnostic {
@@ -50,32 +50,30 @@ pub enum NodeDiagnostic {
         id: StringId,
         parent: Option<StringId>,
     },
+}
 
-    OccurrenceRangeMismatch {
+#[derive(Debug, Clone)]
+pub enum OccurrenceDiagnostic {
+    Missing {
+        /// name or wildcard accept
         id: Option<StringId>,
-        min: usize,
-        max: usize,
-        occurs: usize,
+
+        /// parent or root document
+        parent: Option<StringId>,
+
+        /// the exact matching rule
+        kind: OccurrenceKind,
     },
+    Invalid {
+        id: StringId,
 
-    OccurrenceExactMismatch {
-        id: Option<StringId>,
-        exact: usize,
-        occurs: usize,
-    },
+        parent: Option<StringId>,
 
-    OccurrenceMaxExceeded {
-        id: Option<StringId>,
-        max: usize,
-        occurs: usize,
-    },
-
-    OccurrenceMinUnmet {
-        id: Option<StringId>,
-        min: usize,
-        occurs: usize,
+        kind: OccurrenceKind,
     },
 }
+
+impl BnyDiagnostic for OccurrenceDiagnostic {}
 
 #[derive(Debug, Clone)]
 pub enum SchemaDiagnostic {
@@ -89,6 +87,8 @@ pub enum SchemaDiagnostic {
 
     /// Node specific diagnostic
     Node(NodeDiagnostic),
+
+    Occurrence(OccurrenceDiagnostic),
 }
 
 impl BnyDiagnostic for SchemaDiagnostic {}
