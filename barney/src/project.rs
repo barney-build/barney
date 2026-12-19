@@ -4,5 +4,5 @@
 //! Project definition / runtimes
 
 /// Project definition
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct Project {}

@@ -144,6 +144,7 @@ dependencies = [
  "bny_syntax",
  "crossbeam-channel",
  "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

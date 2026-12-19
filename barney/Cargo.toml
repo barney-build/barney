@@ -12,3 +12,4 @@ bny_recipe = { path = "../crates/bny_recipe" }
 
 thiserror.workspace = true
 crossbeam-channel.workspace = true
+tracing.workspace = true

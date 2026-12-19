@@ -3,10 +3,10 @@
 
 //! Compiler for `.bny` files, multi-crate unification
 
-use bny_recipe::context::{self, BnyContext};
-use thiserror::Error;
-
 use crate::Session;
+use bny_recipe::context::{self, BnyContext};
+use std::fmt::Debug;
+use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum Error {
@@ -16,6 +16,7 @@ pub enum Error {
 
 /// Wrap the various bny crates to perform compilation of recipes
 /// into binary units
+#[derive(Debug)]
 pub struct Compiler<'a> {
     _session: &'a Session,
     _context: BnyContext,
@@ -28,5 +29,14 @@ impl<'a> Compiler<'a> {
             _context: BnyContext::new()?,
         };
         Ok(compiler)
+    }
+
+    /// Push source to the compilation pipeline
+    #[tracing::instrument]
+    pub(super) fn push_source<S: AsRef<str> + Debug>(
+        &mut self,
+        source_path: S,
+    ) -> Result<(), Error> {
+        Ok(())
     }
 }

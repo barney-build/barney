@@ -9,12 +9,12 @@ mod project;
 pub use project::Project;
 
 mod session;
-pub use session::Session;
+pub use session::{Error, Session};
 
 use bny_diag::BnyDiagnostic;
 use bny_schema::SchemaDiagnostic;
 
-mod compiler;
+pub mod compiler;
 pub use compiler::Compiler;
 
 mod events;
