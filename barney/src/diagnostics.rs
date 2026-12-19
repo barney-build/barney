@@ -8,6 +8,10 @@ use bny_i18n::{LocalisationResource, Location, langid};
 use bny_schema::{NodeDiagnostic, OccurrenceDiagnostic, SchemaDiagnostic};
 use bny_syntax::{BnyInterner, SyntaxError};
 
+/// Public identifier for diagnostics
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Id(u32);
+
 /// Return a new instance of the fallback locale bundle
 pub fn locale_bundle() -> Result<LocalisationResource, bny_i18n::Error> {
     LocalisationResource::new(Location::Builtin {
