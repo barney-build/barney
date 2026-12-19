@@ -27,6 +27,7 @@ pub enum Error {
 #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Document(pub usize);
 
+#[derive(Debug)]
 pub struct BnyContext {
     diagnostics: DiagnosticQueue<SchemaDiagnostic>,
     registry: LinkedSchemaRegistry,
