@@ -1,5 +1,36 @@
 // SPDX-FileCopyrightText: 2026 Ikey Doherty
 // SPDX-License-Identifier: MPL-2.0
 
-//! Core library for Barney
+//! The core Barney API
+
 pub mod diagnostics;
+
+mod project;
+pub use project::Project;
+
+mod session;
+pub use session::Session;
+
+use bny_diag::BnyDiagnostic;
+use bny_schema::SchemaDiagnostic;
+
+mod compiler;
+pub use compiler::Compiler;
+
+pub struct Barney {}
+
+impl Barney {
+    /// Create a new scratch session for building/creation
+    pub fn scratch() -> Session {
+        Session::new()
+    }
+}
+
+/// Encapsulates all diagnostics encountered in Barney
+#[derive(Debug, Clone)]
+pub enum Diagnostic {
+    /// Schema based diagnostics
+    Schema(SchemaDiagnostic),
+}
+
+impl BnyDiagnostic for Diagnostic {}
