@@ -11,3 +11,4 @@ bny_schema = { path = "../crates/bny_schema" }
 bny_recipe = { path = "../crates/bny_recipe" }
 
 thiserror.workspace = true
+crossbeam-channel.workspace = true

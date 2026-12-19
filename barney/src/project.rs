@@ -6,4 +6,3 @@
 /// Project definition
 #[derive(Default)]
 pub struct Project {}
-

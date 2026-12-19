@@ -22,3 +22,6 @@ lasso = { version = "0.7.3", features = ["inline-more"] }
 
 thiserror = "2.0.20"
 tracing = "0.1.44"
+
+# core lib
+crossbeam-channel = "0.5.17"

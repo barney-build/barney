@@ -17,6 +17,12 @@ use bny_schema::SchemaDiagnostic;
 mod compiler;
 pub use compiler::Compiler;
 
+mod events;
+pub use events::Event;
+
+mod task;
+pub use task::{Task, TaskId};
+
 pub struct Barney {}
 
 impl Barney {
