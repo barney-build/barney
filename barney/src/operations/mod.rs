@@ -3,27 +3,37 @@
 
 //! Core barney operations for scoping / context
 
-use std::sync::{Arc, RwLock};
+mod compile;
+pub(super) use compile::builder::{CompileBuilder, compile};
 
 use bny_diag::DiagnosticQueue;
+use std::sync::{Arc, RwLock};
+use thiserror::Error;
 
-use crate::{Diagnostic, compiler, events::EventQueue};
+use crate::{Diagnostic, events::EventQueue};
+
+/// Public error types
+#[derive(Debug, Error)]
+pub enum Error {
+    #[error("compile: {0}")]
+    Compile(#[from] compile::Error),
+}
 
 /// Encapsulation of operations
 #[derive(Debug)]
 pub struct Operation {
-    pub(super) context: OperationContext,
-    pub(super) kind: OperationKind,
+    pub(super) context: Context,
+    pub(super) kind: Kind,
 }
 
 /// Enum dispatch target
 #[derive(Debug)]
-pub(super) enum OperationKind {
-    Compile(compiler::Compiler),
+pub(super) enum Kind {
+    Compile(compile::Compile),
 }
 
 #[derive(Debug)]
-pub(super) struct OperationContext {
+pub(super) struct Context {
     pub(super) events: EventQueue,
     pub(super) diagnostics: Arc<RwLock<DiagnosticQueue<Diagnostic>>>,
 }
@@ -32,7 +42,7 @@ impl Operation {
     /// Consume the operation by running it
     pub fn run(self) {
         match self.kind {
-            OperationKind::Compile(compiler) => compiler.run(self.context),
+            Kind::Compile(compile) => compile.run(self.context),
         }
     }
 }

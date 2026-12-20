@@ -14,18 +14,13 @@ use crossbeam_channel::{Sender, bounded};
 use thiserror::Error;
 use tracing::trace;
 
-use crate::{
-    Diagnostic, Event, Project,
-    compiler::{self, builder::CompileBuilder},
-    events::EventQueue,
-    operation::OperationContext,
-};
+use crate::{Diagnostic, Event, Project, events::EventQueue, operations};
 
 /// Core barney error types
 #[derive(Debug, Error)]
 pub enum Error {
     #[error(transparent)]
-    Compiler(#[from] compiler::Error),
+    Operation(#[from] operations::Error),
 }
 
 /// A Barney session is tied to a specific project configuration
@@ -53,8 +48,8 @@ impl Session {
     }
 
     // create context for an operation
-    fn context(&self) -> OperationContext {
-        OperationContext {
+    fn context(&self) -> operations::Context {
+        operations::Context {
             events: self.recv.clone(),
             diagnostics: self.diagnostics.clone(),
         }
@@ -67,11 +62,11 @@ impl Session {
 
     /// compile a set of incoming paths
     #[tracing::instrument]
-    pub fn compile<I>(&self, paths: I) -> CompileBuilder
+    pub fn compile<I>(&self, paths: I) -> operations::CompileBuilder
     where
         I: IntoIterator + Debug,
         I::Item: Into<PathBuf>,
     {
-        compiler::builder::compile(self.context(), paths)
+        operations::compile(self.context(), paths)
     }
 }

@@ -7,7 +7,7 @@ use bny_recipe::context::BnyContext;
 use std::fmt::Debug;
 use thiserror::Error;
 
-use crate::operation::OperationContext;
+use crate::operations::Context;
 
 pub(super) mod builder {
     use std::path::PathBuf;
@@ -15,19 +15,18 @@ pub(super) mod builder {
     use bny_recipe::context::BnyContext;
 
     use crate::{
-        Compiler,
-        compiler::Mode,
-        operation::{Operation, OperationContext, OperationKind},
+        Operation, OperationError,
+        operations::{Context, Kind},
     };
 
     /// Build up a compile command
     pub struct CompileBuilder {
         targets: Vec<PathBuf>,
-        context: OperationContext,
-        mode: Mode,
+        context: Context,
+        mode: super::Mode,
     }
 
-    pub(crate) fn compile<I>(context: OperationContext, paths: I) -> CompileBuilder
+    pub(crate) fn compile<I>(context: Context, paths: I) -> CompileBuilder
     where
         I: IntoIterator,
         I::Item: Into<PathBuf>,
@@ -35,7 +34,7 @@ pub(super) mod builder {
         CompileBuilder {
             context,
             targets: paths.into_iter().map(|i| i.into()).collect::<Vec<_>>(),
-            mode: Mode::default(),
+            mode: super::Mode::default(),
         }
     }
 
@@ -43,20 +42,20 @@ pub(super) mod builder {
         /// Only allow validation
         pub fn validate_only(self) -> Self {
             Self {
-                mode: Mode::Validate,
+                mode: super::Mode::Validate,
                 ..self
             }
         }
 
         /// Finish building the compile command
-        fn finish(self) -> Result<Operation, super::Error> {
-            let compiler = Compiler {
-                bny: BnyContext::new()?,
+        fn finish(self) -> Result<Operation, OperationError> {
+            let compiler = super::Compile {
+                bny: BnyContext::new().map_err(|e| OperationError::Compile(e.into()))?,
                 mode: self.mode,
             };
             let res = Operation {
                 context: self.context,
-                kind: OperationKind::Compile(compiler),
+                kind: Kind::Compile(compiler),
             };
             Ok(res)
         }
@@ -79,14 +78,14 @@ pub enum Error {
 /// Wrap the various bny crates to perform compilation of recipes
 /// into binary units
 #[derive(Debug)]
-pub struct Compiler {
+pub struct Compile {
     bny: BnyContext,
     mode: Mode,
 }
 
-impl Compiler {
+impl Compile {
     /// Run and consume the compile command
-    pub(super) fn run(self, _context: OperationContext) {
+    pub(super) fn run(self, _context: Context) {
         tracing::error!("not implemented")
     }
 }
