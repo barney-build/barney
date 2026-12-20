@@ -48,7 +48,7 @@ pub(super) mod builder {
         }
 
         /// Finish building the compile command
-        fn finish(self) -> Result<Operation, OperationError> {
+        pub fn finish(self) -> Result<Operation, OperationError> {
             let compiler = super::Compile {
                 bny: BnyContext::new().map_err(|e| OperationError::Compile(e.into()))?,
                 mode: self.mode,

@@ -20,7 +20,7 @@ use crate::{Diagnostic, Event, Project, events::EventQueue, operations};
 #[derive(Debug, Error)]
 pub enum Error {
     #[error(transparent)]
-    Operation(#[from] operations::Error),
+    Compile(#[from] operations::Error),
 }
 
 /// A Barney session is tied to a specific project configuration
@@ -29,8 +29,7 @@ pub struct Session {
     _project: Project,
     diagnostics: Arc<RwLock<DiagnosticQueue<Diagnostic>>>,
 
-    // private send handle
-    _send: Sender<Event>,
+    send: Sender<Event>,
     recv: EventQueue,
 }
 
@@ -38,11 +37,11 @@ impl Session {
     /// Protected constructor for a barney session
     pub(super) fn new() -> Self {
         trace!("Session initialised with scratch project");
-        let (_send, recv) = bounded(512);
+        let (send, recv) = bounded(512);
         Self {
             _project: Project::default(),
             diagnostics: Arc::new(RwLock::new(DiagnosticQueue::new())),
-            _send,
+            send,
             recv,
         }
     }
@@ -50,7 +49,7 @@ impl Session {
     // create context for an operation
     fn context(&self) -> operations::Context {
         operations::Context {
-            events: self.recv.clone(),
+            events: self.send.clone(),
             diagnostics: self.diagnostics.clone(),
         }
     }
