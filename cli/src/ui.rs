@@ -132,38 +132,47 @@ where
         UiProxy::new(self.tx.clone())
     }
 
-    /// Run the main loop
-    pub async fn run(&mut self) -> Result<(), Error> {
-        let mut term = ViewTerminal::new(self.height)?;
-        self.ui_loop(&mut term).await
-    }
+    /// Run the main loop until completion
+    pub async fn run(self) -> Result<(), Error> {
+        let Self {
+            _data,
+            height,
+            fps,
+            tx,
+            mut rx,
+            mut update,
+            mut view,
+            mut state,
+        } = self;
+        drop(tx);
+        let mut term = ViewTerminal::new(height)?;
 
-    /// Internal loop to enforce lifetimes/drops
-    async fn ui_loop(&mut self, term: &mut ViewTerminal) -> Result<(), Error> {
-        let mut ticker = time::interval(self.fps);
+        let mut ticker = time::interval(fps);
         let mut dirty = true;
 
         ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
 
         // Draw a single frame before anything.
         term.term
-            .try_draw(|f| (self.view)(&self.state, f))
+            .try_draw(|f| (view)(&state, f))
             .map_err(Error::Render)?;
 
         loop {
             select! {
                 // message loop
-                msg = self.rx.recv() => match msg {
+                msg = rx.recv() => match msg {
                     Some(msg) => {
-                        let fnc = &mut self.update;
-                        match fnc(&mut self.state, &mut term.term, UpdatePayload::Message(msg)).map_err(Error::Update)? {
+                        let fnc = &mut update;
+                        match fnc(&mut state, &mut term.term, UpdatePayload::Message(msg)).map_err(Error::Update)? {
                             ControlFlow::Exit => {
+                                // flush a last frame if we can
+                                term.term.try_draw(|f| (view)(&state, f)).map_err(Error::Render)?;
                                 return Ok(());
                             }
                             ControlFlow::Continue => {},
                         }
-                        while let Ok(msg) = self.rx.try_recv() {
-                            if matches!(fnc(&mut self.state, &mut term.term, UpdatePayload::Message(msg)).map_err(Error::Render)?, ControlFlow::Exit) {
+                        while let Ok(msg) = rx.try_recv() {
+                            if matches!(fnc(&mut state, &mut term.term, UpdatePayload::Message(msg)).map_err(Error::Update)?, ControlFlow::Exit) {
                                 return Ok(())
                             }
                         }
@@ -173,7 +182,7 @@ where
                 },
                 // fps ticker / redraw
                 _ = ticker.tick(), if dirty => {
-                    term.term.try_draw(|f| (self.view)(&self.state, f)).map_err(Error::Render)?;
+                    term.term.try_draw(|f| (view)(&state, f)).map_err(Error::Render)?;
                     dirty = false;
                 },
             }

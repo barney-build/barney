@@ -16,6 +16,7 @@ pub enum ControlFlow {
 }
 
 /// Simplistic UI proxy type
+#[derive(Debug, Clone)]
 pub struct UiProxy<Msg>
 where
     Msg: Send + Sync,
