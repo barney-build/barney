@@ -23,6 +23,9 @@ pub use events::Event;
 mod task;
 pub use task::{Task, TaskId};
 
+mod operation;
+pub use operation::Operation;
+
 pub struct Barney {}
 
 impl Barney {

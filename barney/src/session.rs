@@ -3,14 +3,23 @@
 
 //! Session APIs for a target Barney project
 
-use std::fmt::Debug;
+use std::{
+    fmt::Debug,
+    path::PathBuf,
+    sync::{Arc, RwLock},
+};
 
 use bny_diag::DiagnosticQueue;
 use crossbeam_channel::{Sender, bounded};
 use thiserror::Error;
 use tracing::trace;
 
-use crate::{Compiler, Diagnostic, Event, Project, compiler, events::EventQueue};
+use crate::{
+    Diagnostic, Event, Project,
+    compiler::{self, builder::CompileBuilder},
+    events::EventQueue,
+    operation::OperationContext,
+};
 
 /// Core barney error types
 #[derive(Debug, Error)]
@@ -23,8 +32,7 @@ pub enum Error {
 #[derive(Debug)]
 pub struct Session {
     _project: Project,
-    // TODO: Adapt to BarneyDiagnostic
-    _diagnostics: DiagnosticQueue<Diagnostic>,
+    diagnostics: Arc<RwLock<DiagnosticQueue<Diagnostic>>>,
 
     // private send handle
     _send: Sender<Event>,
@@ -38,9 +46,17 @@ impl Session {
         let (_send, recv) = bounded(512);
         Self {
             _project: Project::default(),
-            _diagnostics: DiagnosticQueue::new(),
+            diagnostics: Arc::new(RwLock::new(DiagnosticQueue::new())),
             _send,
             recv,
+        }
+    }
+
+    // create context for an operation
+    fn context(&self) -> OperationContext {
+        OperationContext {
+            events: self.recv.clone(),
+            diagnostics: self.diagnostics.clone(),
         }
     }
 
@@ -51,15 +67,11 @@ impl Session {
 
     /// compile a set of incoming paths
     #[tracing::instrument]
-    pub fn compile<'a, I>(&'a mut self, paths: I) -> Result<Compiler<'a>, Error>
+    pub fn compile<I>(&self, paths: I) -> CompileBuilder
     where
         I: IntoIterator + Debug,
-        I::Item: AsRef<str>,
+        I::Item: Into<PathBuf>,
     {
-        let mut compiler = Compiler::new(self)?;
-        for path in paths.into_iter() {
-            compiler.push_source(path.as_ref())?;
-        }
-        Ok(compiler)
+        compiler::builder::compile(self.context(), paths)
     }
 }
