@@ -6,12 +6,10 @@
 mod compile;
 pub(super) use compile::builder::{CompileBuilder, compile};
 
-use bny_diag::DiagnosticQueue;
 use crossbeam_channel::Sender;
-use std::sync::{Arc, RwLock};
 use thiserror::Error;
 
-use crate::{Diagnostic, Event};
+use crate::Event;
 
 /// Public error types
 #[derive(Debug, Error)]
@@ -36,7 +34,6 @@ pub(super) enum Kind {
 #[derive(Debug)]
 pub(super) struct Context {
     pub(super) events: Sender<Event>,
-    pub(super) diagnostics: Arc<RwLock<DiagnosticQueue<Diagnostic>>>,
 }
 
 impl Operation {

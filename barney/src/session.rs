@@ -3,11 +3,7 @@
 
 //! Session APIs for a target Barney project
 
-use std::{
-    fmt::Debug,
-    path::PathBuf,
-    sync::{Arc, RwLock},
-};
+use std::{fmt::Debug, path::PathBuf};
 
 use bny_diag::DiagnosticQueue;
 use crossbeam_channel::{Sender, bounded};
@@ -27,11 +23,11 @@ pub enum Error {
 #[derive(Debug)]
 pub struct Session {
     _project: Project,
-    diagnostics: Arc<RwLock<DiagnosticQueue<Diagnostic>>>,
+    diagnostics: DiagnosticQueue<Diagnostic>,
 
     send: Sender<Event>,
     recv: EventQueue,
-    _registry: Arc<task::Registry>,
+    _registry: task::Registry,
 }
 
 impl Session {
@@ -41,10 +37,10 @@ impl Session {
         let (send, recv) = bounded(512);
         Self {
             _project: Project::default(),
-            diagnostics: Arc::new(RwLock::new(DiagnosticQueue::new())),
+            diagnostics: DiagnosticQueue::new(),
             send,
             recv,
-            _registry: Arc::new(task::Registry::new()),
+            _registry: task::Registry::new(),
         }
     }
 
@@ -52,7 +48,6 @@ impl Session {
     fn context(&self) -> operations::Context {
         operations::Context {
             events: self.send.clone(),
-            diagnostics: self.diagnostics.clone(),
         }
     }
 
