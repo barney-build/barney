@@ -14,7 +14,7 @@ use crossbeam_channel::{Sender, bounded};
 use thiserror::Error;
 use tracing::trace;
 
-use crate::{Diagnostic, Event, Project, events::EventQueue, operations};
+use crate::{Diagnostic, Event, Project, events::EventQueue, operations, task};
 
 /// Core barney error types
 #[derive(Debug, Error)]
@@ -31,6 +31,7 @@ pub struct Session {
 
     send: Sender<Event>,
     recv: EventQueue,
+    _registry: Arc<task::Registry>,
 }
 
 impl Session {
@@ -43,6 +44,7 @@ impl Session {
             diagnostics: Arc::new(RwLock::new(DiagnosticQueue::new())),
             send,
             recv,
+            _registry: Arc::new(task::Registry::new()),
         }
     }
 

@@ -5,6 +5,22 @@
 
 /// TaskId encapsulation
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct TaskId(u32);
+pub struct TaskId(u64);
 
-pub struct Task {}
+/// Basic task abstraction for reporting
+/// Individual implementations are free to order as they please
+/// as long as they can yield updates and queryable information
+pub enum TaskKind {
+    CompileRecipe,
+}
+
+/// The task registry is shared between operations
+#[derive(Debug)]
+pub(crate) struct Registry {}
+
+impl Registry {
+    // Return a newly initialised task registry
+    pub fn new() -> Self {
+        Self {}
+    }
+}

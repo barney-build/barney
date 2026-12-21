@@ -18,7 +18,7 @@ mod events;
 pub use events::{Event, EventQueue, TaskEvent};
 
 mod task;
-pub use task::{Task, TaskId};
+pub use task::{TaskId, TaskKind};
 
 mod operations;
 pub use operations::Error as OperationError;
