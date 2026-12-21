@@ -105,7 +105,8 @@ pub async fn process(_bundle: &LocalisationResource, args: &ArgMatches) -> Resul
         .compile(paths)
         .validate_only()
         .finish()
-        .run(move || {
+        .run(move |status| {
+            eprintln!("status: {status:?}");
             let _ = runner_proxy.send(CompileMessage::End);
         })?;
 

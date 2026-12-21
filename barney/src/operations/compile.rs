@@ -40,13 +40,13 @@ pub(super) mod builder {
 
         /// Finish building the compile command
         pub fn finish(self) -> PendingOperation<'a> {
-            PendingOperation {
-                operation: Operation::Compile(super::Payload {
-                    mode: self.mode,
-                    targets: self.targets,
-                }),
-                session: self.session,
-            }
+            let Self {
+                targets,
+                mode,
+                session,
+            } = self;
+            let operation = Operation::Compile(super::Payload { targets, mode });
+            PendingOperation { operation, session }
         }
     }
 }
