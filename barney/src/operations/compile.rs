@@ -3,42 +3,33 @@
 
 //! Compiler for `.bny` files, multi-crate unification
 
-use bny_recipe::context::BnyContext;
-use std::fmt::Debug;
-use thiserror::Error;
-
-use crate::operations::Context;
+use std::{fmt::Debug, path::PathBuf};
 
 pub(super) mod builder {
     use std::path::PathBuf;
 
-    use bny_recipe::context::BnyContext;
-
-    use crate::{
-        Operation, OperationError,
-        operations::{Context, Kind},
-    };
+    use crate::{Operation, Session, session::PendingOperation};
 
     /// Build up a compile command
-    pub struct CompileBuilder {
+    pub struct CompileBuilder<'a> {
         targets: Vec<PathBuf>,
-        context: Context,
         mode: super::Mode,
+        session: &'a Session,
     }
 
-    pub(crate) fn compile<I>(context: Context, paths: I) -> CompileBuilder
+    pub(crate) fn compile<'a, I>(session: &'a Session, paths: I) -> CompileBuilder<'a>
     where
         I: IntoIterator,
         I::Item: Into<PathBuf>,
     {
         CompileBuilder {
-            context,
+            session,
             targets: paths.into_iter().map(|i| i.into()).collect::<Vec<_>>(),
             mode: super::Mode::default(),
         }
     }
 
-    impl CompileBuilder {
+    impl<'a> CompileBuilder<'a> {
         /// Only allow validation
         pub fn validate_only(self) -> Self {
             Self {
@@ -48,16 +39,14 @@ pub(super) mod builder {
         }
 
         /// Finish building the compile command
-        pub fn finish(self) -> Result<Operation, OperationError> {
-            let compiler = super::Compile {
-                bny: BnyContext::new().map_err(|e| OperationError::Compile(e.into()))?,
-                mode: self.mode,
-            };
-            let res = Operation {
-                context: self.context,
-                kind: Kind::Compile(compiler),
-            };
-            Ok(res)
+        pub fn finish(self) -> PendingOperation<'a> {
+            PendingOperation {
+                operation: Operation::Compile(super::Payload {
+                    mode: self.mode,
+                    targets: self.targets,
+                }),
+                session: self.session,
+            }
         }
     }
 }
@@ -69,23 +58,8 @@ enum Mode {
     Validate,
 }
 
-#[derive(Debug, Error)]
-pub enum Error {
-    #[error("recipe: {0}")]
-    Context(#[from] bny_recipe::context::Error),
-}
-
-/// Wrap the various bny crates to perform compilation of recipes
-/// into binary units
-#[derive(Debug)]
-pub struct Compile {
-    bny: BnyContext,
+#[derive(Debug, Clone)]
+pub struct Payload {
     mode: Mode,
-}
-
-impl Compile {
-    /// Run and consume the compile command
-    pub(super) fn run(self, _context: Context) {
-        tracing::error!("not implemented")
-    }
+    targets: Vec<PathBuf>,
 }

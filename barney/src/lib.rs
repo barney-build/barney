@@ -21,14 +21,13 @@ mod task;
 pub use task::{TaskId, TaskKind};
 
 mod operations;
-pub use operations::Error as OperationError;
 pub use operations::Operation;
 
 pub struct Barney {}
 
 impl Barney {
     /// Create a new scratch session for building/creation
-    pub fn scratch() -> Session {
+    pub fn scratch() -> Result<Session, Error> {
         Session::new()
     }
 }

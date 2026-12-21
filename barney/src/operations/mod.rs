@@ -6,41 +6,8 @@
 mod compile;
 pub(super) use compile::builder::{CompileBuilder, compile};
 
-use crossbeam_channel::Sender;
-use thiserror::Error;
-
-use crate::Event;
-
-/// Public error types
-#[derive(Debug, Error)]
-pub enum Error {
-    #[error("compile: {0}")]
-    Compile(#[from] compile::Error),
-}
-
 /// Encapsulation of operations
-#[derive(Debug)]
-pub struct Operation {
-    pub(super) context: Context,
-    pub(super) kind: Kind,
-}
-
-/// Enum dispatch target
-#[derive(Debug)]
-pub(super) enum Kind {
-    Compile(compile::Compile),
-}
-
-#[derive(Debug)]
-pub(super) struct Context {
-    pub(super) events: Sender<Event>,
-}
-
-impl Operation {
-    /// Consume the operation by running it
-    pub fn run(self) {
-        match self.kind {
-            Kind::Compile(compile) => compile.run(self.context),
-        }
-    }
+#[derive(Debug, Clone)]
+pub enum Operation {
+    Compile(compile::Payload),
 }

@@ -3,20 +3,46 @@
 
 //! Session APIs for a target Barney project
 
-use std::{fmt::Debug, path::PathBuf};
+use std::{
+    fmt::Debug,
+    io,
+    path::PathBuf,
+    thread::{self, JoinHandle},
+    time::Duration,
+};
 
 use bny_diag::DiagnosticQueue;
-use crossbeam_channel::{Sender, bounded};
+use crossbeam_channel::{Receiver, SendError, Sender, bounded, unbounded};
 use thiserror::Error;
 use tracing::trace;
 
-use crate::{Diagnostic, Event, Project, events::EventQueue, operations, task};
+use crate::{Diagnostic, Event, Operation, Project, events::EventQueue, operations, task};
 
 /// Core barney error types
 #[derive(Debug, Error)]
 pub enum Error {
-    #[error(transparent)]
-    Compile(#[from] operations::Error),
+    #[error("threading: {0}")]
+    Thread(#[from] io::Error),
+
+    #[error("control message: {0}")]
+    Submit(#[from] SendError<ControlMessage>),
+}
+
+/// Registration callback
+pub struct Callback(Box<dyn FnOnce() + Send>);
+
+impl Callback {
+    fn invoke(self) {
+        (self.0)()
+    }
+}
+
+pub enum ControlMessage {
+    End,
+    RegisterOperation {
+        operation: Operation,
+        callback: Callback,
+    },
 }
 
 /// A Barney session is tied to a specific project configuration
@@ -28,27 +54,84 @@ pub struct Session {
     send: Sender<Event>,
     recv: EventQueue,
     _registry: task::Registry,
+
+    ctrl_thread: Option<JoinHandle<()>>,
+    ctrl_send: Sender<ControlMessage>,
+}
+
+impl Drop for Session {
+    // ensure the thread's work finishes
+    fn drop(&mut self) {
+        if let Some(thr) = self.ctrl_thread.take() {
+            // give it time to end..
+            let _ = self
+                .ctrl_send
+                .send_timeout(ControlMessage::End, Duration::from_secs(2));
+            let _ = thr.join();
+        }
+    }
 }
 
 impl Session {
     /// Protected constructor for a barney session
-    pub(super) fn new() -> Self {
+    pub(super) fn new() -> Result<Self, Error> {
         trace!("Session initialised with scratch project");
         let (send, recv) = bounded(512);
-        Self {
+
+        // messaging paths
+        let (ctrl_send, ctrl_recv) = unbounded();
+
+        // Main work actually happens on the control thread
+        let ctrl_thread = thread::Builder::new()
+            .name("barney-control-thread".into())
+            .spawn(move || Self::control_routine(ctrl_recv))
+            .map_err(Error::Thread)?;
+
+        Ok(Self {
             _project: Project::default(),
             diagnostics: DiagnosticQueue::new(),
             send,
             recv,
             _registry: task::Registry::new(),
+            ctrl_thread: Some(ctrl_thread),
+            ctrl_send,
+        })
+    }
+
+    /// main control handling
+    fn control_routine(recv: Receiver<ControlMessage>) {
+        trace!("control routine now running");
+
+        for msg in recv.iter() {
+            match msg {
+                // shutdown request
+                ControlMessage::End => {
+                    break;
+                }
+                ControlMessage::RegisterOperation {
+                    operation,
+                    callback,
+                } => {
+                    trace!("Registering operation: {operation:?}");
+                    callback.invoke();
+                }
+            }
         }
     }
 
-    // create context for an operation
-    fn context(&self) -> operations::Context {
-        operations::Context {
-            events: self.send.clone(),
-        }
+    // Submit an operation to the control thread
+    fn submit<CB>(
+        &self,
+        operation: Operation,
+        callback: CB,
+    ) -> Result<(), SendError<ControlMessage>>
+    where
+        CB: FnOnce() + Send + 'static,
+    {
+        self.ctrl_send.send(ControlMessage::RegisterOperation {
+            operation,
+            callback: Callback(Box::new(callback)),
+        })
     }
 
     /// Clone the event queue for subscribing to events
@@ -58,11 +141,26 @@ impl Session {
 
     /// compile a set of incoming paths
     #[tracing::instrument]
-    pub fn compile<I>(&self, paths: I) -> operations::CompileBuilder
+    pub fn compile<'a, I>(&'a self, paths: I) -> operations::CompileBuilder<'a>
     where
         I: IntoIterator + Debug,
         I::Item: Into<PathBuf>,
     {
-        operations::compile(self.context(), paths)
+        operations::compile(self, paths)
+    }
+}
+
+pub struct PendingOperation<'a> {
+    pub(crate) operation: Operation,
+    pub(crate) session: &'a Session,
+}
+
+impl<'a> PendingOperation<'a> {
+    pub fn run<CB>(self, callback: CB) -> Result<(), Error>
+    where
+        CB: FnOnce() + Send + 'static,
+    {
+        let Self { operation, session } = self;
+        Ok(session.submit(operation, callback)?)
     }
 }

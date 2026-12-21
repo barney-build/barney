@@ -5,15 +5,12 @@
 
 use std::io;
 
-use barney::{Barney, OperationError};
+use barney::Barney;
 use bny_i18n::LocalisationResource;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use ratatui::{DefaultTerminal, Frame};
 use thiserror::Error;
-use tokio::{
-    sync::mpsc::error::SendError,
-    task::{JoinError, spawn_blocking},
-};
+use tokio::{sync::mpsc::error::SendError, task::JoinError};
 
 use crate::{
     pipe_barney_events,
@@ -28,14 +25,14 @@ pub enum Error {
     #[error("proxy ui: {0}")]
     Proxy(#[from] SendError<CompileMessage>),
 
-    #[error("operation: {0}")]
-    Operation(#[from] OperationError),
-
     #[error("I/O error: {0}")]
     IO(#[from] io::Error),
 
     #[error("join: {0}")]
     Join(#[from] JoinError),
+
+    #[error("barney {0}")]
+    Session(#[from] barney::Error),
 }
 
 pub const NAME: &str = "compile";
@@ -102,18 +99,15 @@ pub async fn process(_bundle: &LocalisationResource, args: &ArgMatches) -> Resul
     let runner_proxy = proxy.clone();
 
     // Set up barney session + dispatch to our own UI
-    let session = Barney::scratch();
-    let pipe = session.events();
-
-    pipe_barney_events(proxy.clone(), pipe);
-    let compiler: barney::Operation = session.compile(paths).validate_only().finish()?;
-
-    tokio::spawn(async move {
-        spawn_blocking(move || compiler.run()).await?;
-        runner_proxy.send(CompileMessage::End)?;
-
-        Ok::<(), Error>(())
-    });
+    let session = Barney::scratch()?;
+    pipe_barney_events(proxy.clone(), session.events());
+    session
+        .compile(paths)
+        .validate_only()
+        .finish()
+        .run(move || {
+            let _ = runner_proxy.send(CompileMessage::End);
+        })?;
 
     ui.run().await?;
 
