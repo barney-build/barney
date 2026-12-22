@@ -3,21 +3,25 @@
 
 //! Session APIs for a target Barney project
 
-use std::{
-    fmt::Debug,
-    io,
-    path::PathBuf,
-    sync::Arc,
-    thread::{self, JoinHandle},
-    time::Duration,
-};
+mod manager;
+mod message;
+mod proxy;
+
+pub use message::{Callback, RegistrationStatus};
+
+use std::{fmt::Debug, io, path::PathBuf};
 
 use bny_diag::DiagnosticQueue;
-use crossbeam_channel::{Receiver, SendError, Sender, bounded, unbounded};
+use crossbeam_channel::{SendError, Sender, bounded};
 use thiserror::Error;
 use tracing::trace;
 
-use crate::{Diagnostic, Event, Operation, Project, events::EventQueue, operations, task};
+use crate::{
+    Diagnostic, Event, Operation, Project,
+    events::EventQueue,
+    operations,
+    session::{self, manager::SessionManager, message::ControlMessage, proxy::SessionProxy},
+};
 
 /// Core barney error types
 #[derive(Debug, Error)]
@@ -27,30 +31,9 @@ pub enum Error {
 
     #[error("control message: {0}")]
     Submit(#[from] SendError<ControlMessage>),
-}
 
-/// Registration callback
-pub struct Callback(Box<dyn FnOnce(RegistrationStatus) + Send>);
-
-impl Callback {
-    fn invoke(self, status: RegistrationStatus) {
-        (self.0)(status)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[repr(u8)]
-pub enum RegistrationStatus {
-    Success(operations::Id),
-    Failure,
-}
-
-pub enum ControlMessage {
-    End,
-    RegisterOperation {
-        operation: Operation,
-        callback: Callback,
-    },
+    #[error("session manager: {0}")]
+    Session(#[from] session::manager::Error),
 }
 
 /// A Barney session is tied to a specific project configuration
@@ -59,79 +42,26 @@ pub struct Session {
     _project: Project,
     diagnostics: DiagnosticQueue<Diagnostic>,
 
+    proxy: SessionProxy,
     send: Sender<Event>,
     recv: EventQueue,
-    registry: Arc<task::Registry>,
-
-    ctrl_thread: Option<JoinHandle<()>>,
-    ctrl_send: Sender<ControlMessage>,
-}
-
-impl Drop for Session {
-    // ensure the thread's work finishes
-    fn drop(&mut self) {
-        if let Some(thr) = self.ctrl_thread.take() {
-            // give it time to end..
-            let _ = self
-                .ctrl_send
-                .send_timeout(ControlMessage::End, Duration::from_secs(2));
-            let _ = thr.join();
-        }
-    }
 }
 
 impl Session {
     /// Protected constructor for a barney session
     pub(super) fn new() -> Result<Self, Error> {
         trace!("Session initialised with scratch project");
+
         let (send, recv) = bounded(512);
-
-        // messaging paths
-        let (ctrl_send, ctrl_recv) = unbounded();
-
-        let registry = Arc::new(task::Registry::new());
-        let our_registry = registry.clone();
-
-        // Main work actually happens on the control thread
-        let ctrl_thread = thread::Builder::new()
-            .name("barney-control-thread".into())
-            .spawn(move || Self::control_routine(ctrl_recv, registry))
-            .map_err(Error::Thread)?;
+        let proxy = SessionManager::run()?;
 
         Ok(Self {
             _project: Project::default(),
             diagnostics: DiagnosticQueue::new(),
             send,
             recv,
-            registry: our_registry,
-            ctrl_thread: Some(ctrl_thread),
-            ctrl_send,
+            proxy,
         })
-    }
-
-    /// main control handling
-    fn control_routine(recv: Receiver<ControlMessage>, registry: Arc<task::Registry>) {
-        trace!("control routine now running");
-
-        for msg in recv.iter() {
-            match msg {
-                // shutdown request
-                ControlMessage::End => {
-                    break;
-                }
-                ControlMessage::RegisterOperation {
-                    operation,
-                    callback,
-                } => {
-                    // TODO: Allow registry to consume the callback until execution or failure
-                    trace!("Registering operation: {operation:?}");
-                    match registry.register_operation(operation) {
-                        Ok(id) => callback.invoke(RegistrationStatus::Success(id)),
-                        Err(_) => callback.invoke(RegistrationStatus::Failure),
-                    }
-                }
-            }
-        }
     }
 
     // Submit an operation to the control thread
@@ -143,7 +73,7 @@ impl Session {
     where
         CB: FnOnce(RegistrationStatus) + Send + 'static,
     {
-        self.ctrl_send.send(ControlMessage::RegisterOperation {
+        self.proxy.send(ControlMessage::RegisterOperation {
             operation,
             callback: Callback(Box::new(callback)),
         })
