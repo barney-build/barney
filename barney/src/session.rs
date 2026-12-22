@@ -108,6 +108,9 @@ impl<'a> PendingOperation<'a> {
     where
         CB: FnOnce(RegistrationStatus) + Send + 'static,
     {
+        self.session.stream.send(crate::Event::TestEvent {
+            id: format!("you asked me to do a: {:?}", self.operation),
+        })?;
         let Self { operation, session } = self;
         Ok(session.submit(operation, callback)?)
     }

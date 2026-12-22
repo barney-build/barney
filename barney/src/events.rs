@@ -21,4 +21,9 @@ pub enum Event {
 
     /// New diagnostic emitted
     Diagnostic(diagnostics::Id),
+
+    // Simple backend testing event
+    TestEvent {
+        id: String,
+    },
 }
