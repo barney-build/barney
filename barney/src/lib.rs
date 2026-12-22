@@ -3,15 +3,12 @@
 
 //! The core Barney API
 
-pub mod diagnostics;
-
 mod project;
 pub use project::Project;
 
 mod session;
 pub use session::{Error, Session};
 
-use bny_diag::BnyDiagnostic;
 use bny_schema::SchemaDiagnostic;
 
 mod events;
@@ -39,5 +36,3 @@ pub enum Diagnostic {
     /// Schema based diagnostics
     Schema(SchemaDiagnostic),
 }
-
-impl BnyDiagnostic for Diagnostic {}

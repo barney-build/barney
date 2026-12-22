@@ -7,7 +7,6 @@ use tokio::task::spawn_blocking;
 
 use crate::ui::UiProxy;
 
-mod ariadne_diagnostics;
 pub mod compile;
 pub mod ui;
 

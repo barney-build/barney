@@ -12,7 +12,7 @@ use ratatui::{
     DefaultTerminal, Frame,
     style::{Color, Stylize},
     text::{Line, Span},
-    widgets::{Paragraph, Widget},
+    widgets::{Paragraph, Widget, Wrap},
 };
 use thiserror::Error;
 use tokio::{sync::mpsc::error::SendError, task::JoinError};
@@ -81,8 +81,9 @@ fn update_ui(
                     Span::from(" ▲ backend").bold(),
                     Span::from(": "),
                     Span::from(format!("{event:?}")).fg(Color::Gray).dim(),
-                ]));
-                term.insert_before(1, |f| {
+                ]))
+                .wrap(Wrap { trim: true });
+                term.insert_before(label.line_count(term.size()?.width) as u16, |f| {
                     label.render(*f.area(), f);
                 })?;
             }

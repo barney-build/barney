@@ -3,7 +3,7 @@
 
 //! Event notifications for subscribed consumers
 
-use crate::{TaskId, diagnostics};
+use crate::TaskId;
 
 /// A task based update
 #[derive(Debug, Clone, Copy)]
@@ -18,9 +18,6 @@ pub enum TaskEvent {
 pub enum Event {
     /// A task based event
     Task(TaskEvent),
-
-    /// New diagnostic emitted
-    Diagnostic(diagnostics::Id),
 
     // Simple backend testing event
     TestEvent {

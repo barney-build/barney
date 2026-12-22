@@ -15,7 +15,7 @@ use crate::{Operation, operations, task::Error};
 
 #[derive(Debug)]
 struct OperationContext {
-    op: operations::Operation,
+    _op: operations::Operation,
 }
 
 /// The task registry is shared between operations
@@ -44,7 +44,7 @@ impl Registry {
         let res = self.next_id.fetch_add(1, Ordering::Relaxed);
         let id = operations::Id(res);
 
-        guard.insert(id, OperationContext { op });
+        guard.insert(id, OperationContext { _op: op });
 
         Ok(id)
     }

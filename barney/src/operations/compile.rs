@@ -45,7 +45,10 @@ pub(super) mod builder {
                 mode,
                 session,
             } = self;
-            let operation = Operation::Compile(super::Payload { targets, mode });
+            let operation = Operation::Compile(super::Payload {
+                _targets: targets,
+                _mode: mode,
+            });
             PendingOperation { operation, session }
         }
     }
@@ -60,6 +63,6 @@ enum Mode {
 
 #[derive(Debug, Clone)]
 pub struct Payload {
-    mode: Mode,
-    targets: Vec<PathBuf>,
+    _mode: Mode,
+    _targets: Vec<PathBuf>,
 }

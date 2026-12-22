@@ -13,13 +13,12 @@ pub use streaming::EventQueue;
 
 use std::{fmt::Debug, io, path::PathBuf};
 
-use bny_diag::DiagnosticQueue;
 use crossbeam_channel::SendError;
 use thiserror::Error;
 use tracing::trace;
 
 use crate::{
-    Diagnostic, Operation, Project, operations,
+    Operation, Project, operations,
     session::{
         self, manager::SessionManager, message::ControlMessage, proxy::SessionProxy,
         streaming::EventStream,
@@ -46,8 +45,6 @@ pub enum Error {
 #[derive(Debug)]
 pub struct Session {
     _project: Project,
-    diagnostics: DiagnosticQueue<Diagnostic>,
-
     stream: EventStream,
     proxy: SessionProxy,
 }
@@ -61,7 +58,6 @@ impl Session {
 
         Ok(Self {
             _project: Project::default(),
-            diagnostics: DiagnosticQueue::new(),
             stream: EventStream::new(),
             proxy,
         })

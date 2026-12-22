@@ -5,10 +5,7 @@ edition = "2024"
 
 [dependencies]
 bny_i18n = { path = "../crates/bny_i18n" }
-bny_diag = { path = "../crates/bny_diag" }
-bny_syntax = { path = "../crates/bny_syntax"}
 bny_schema = { path = "../crates/bny_schema" }
-bny_recipe = { path = "../crates/bny_recipe" }
 
 thiserror.workspace = true
 crossbeam-channel.workspace = true
