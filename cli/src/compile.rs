@@ -8,7 +8,12 @@ use std::io;
 use barney::Barney;
 use bny_i18n::LocalisationResource;
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use ratatui::{DefaultTerminal, Frame};
+use ratatui::{
+    DefaultTerminal, Frame,
+    style::{Color, Stylize},
+    text::{Line, Span},
+    widgets::{Paragraph, Widget},
+};
 use thiserror::Error;
 use tokio::{sync::mpsc::error::SendError, task::JoinError};
 
@@ -66,13 +71,28 @@ impl From<barney::Event> for CompileMessage {
 
 fn update_ui(
     _state: &mut AppState,
-    _term: &mut DefaultTerminal,
+    term: &mut DefaultTerminal,
     payload: UpdatePayload<CompileMessage>,
 ) -> Result<ControlFlow, io::Error> {
     match payload {
         UpdatePayload::Message(msg) => match msg {
-            CompileMessage::Backend(_event) => {}
+            CompileMessage::Backend(event) => {
+                let label = Paragraph::new(Line::from(vec![
+                    Span::from(" ▲ backend").bold(),
+                    Span::from(": "),
+                    Span::from(format!("{event:?}")).fg(Color::Gray).dim(),
+                ]));
+                term.insert_before(1, |f| {
+                    label.render(*f.area(), f);
+                })?;
+            }
             CompileMessage::End => {
+                term.insert_before(1, |f| {
+                    Paragraph::new(" ✓ all work complete")
+                        .light_green()
+                        .bold()
+                        .render(*f.area(), f);
+                })?;
                 return Ok(ControlFlow::Exit);
             }
         },
@@ -105,8 +125,7 @@ pub async fn process(_bundle: &LocalisationResource, args: &ArgMatches) -> Resul
         .compile(paths)
         .validate_only()
         .finish()
-        .run(move |status| {
-            eprintln!("status: {status:?}");
+        .run(move |_| {
             let _ = runner_proxy.send(CompileMessage::End);
         })?;
 
