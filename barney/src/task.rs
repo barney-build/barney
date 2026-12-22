@@ -6,14 +6,6 @@
 mod registry;
 pub(crate) use registry::Registry;
 
-use thiserror::Error;
-
-#[derive(Debug, Error)]
-pub enum Error {
-    #[error("task registration failed")]
-    RegistrationFailed,
-}
-
 /// TaskId encapsulation
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TaskId(u64);

@@ -5,7 +5,6 @@
 
 use std::{
     io,
-    sync::Arc,
     thread::{self},
 };
 
@@ -41,15 +40,15 @@ pub enum Error {
 
 impl SessionManager {
     /// Construct a new SessionManager
-    fn new() -> Arc<SessionManager> {
-        Arc::new(Self {
+    fn new() -> SessionManager {
+        Self {
             registry: task::Registry::new(),
-        })
+        }
     }
 
     /// Run a newly allocated session manager
     pub(super) fn run() -> Result<SessionProxy, Error> {
-        let manager = Self::new();
+        let mut manager = Self::new();
 
         let (send, recv) = unbounded();
         let (stop_send, stop_recv) = bounded(0);
@@ -65,7 +64,7 @@ impl SessionManager {
     }
 
     // instance private main loop
-    fn main_loop(&self, recv: ControlRecv, stop: StopRecv) {
+    fn main_loop(&mut self, recv: ControlRecv, stop: StopRecv) {
         loop {
             select_biased! {
                 recv(stop) -> _ => {
@@ -83,17 +82,15 @@ impl SessionManager {
     }
 
     #[tracing::instrument]
-    fn control_message(&self, msg: ControlMessage) {
+    fn control_message(&mut self, msg: ControlMessage) {
         match msg {
             ControlMessage::RegisterOperation {
                 operation,
                 callback,
             } => {
                 // TODO: Allow registry to consume the callback until execution or failure
-                match self.registry.register_operation(operation) {
-                    Ok(id) => callback.invoke(RegistrationStatus::Success(id)),
-                    Err(_) => callback.invoke(RegistrationStatus::Failure),
-                }
+                let id = self.registry.register_operation(operation);
+                callback.invoke(RegistrationStatus::Success(id));
             }
         }
     }
