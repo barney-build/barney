@@ -6,21 +6,24 @@
 mod manager;
 mod message;
 mod proxy;
+mod streaming;
 
 pub use message::{Callback, RegistrationStatus};
+pub use streaming::EventQueue;
 
 use std::{fmt::Debug, io, path::PathBuf};
 
 use bny_diag::DiagnosticQueue;
-use crossbeam_channel::{SendError, Sender, bounded};
+use crossbeam_channel::SendError;
 use thiserror::Error;
 use tracing::trace;
 
 use crate::{
-    Diagnostic, Event, Operation, Project,
-    events::EventQueue,
-    operations,
-    session::{self, manager::SessionManager, message::ControlMessage, proxy::SessionProxy},
+    Diagnostic, Operation, Project, operations,
+    session::{
+        self, manager::SessionManager, message::ControlMessage, proxy::SessionProxy,
+        streaming::EventStream,
+    },
 };
 
 /// Core barney error types
@@ -34,6 +37,9 @@ pub enum Error {
 
     #[error("session manager: {0}")]
     Session(#[from] session::manager::Error),
+
+    #[error("stream: {0}")]
+    Stream(#[from] streaming::Error),
 }
 
 /// A Barney session is tied to a specific project configuration
@@ -42,9 +48,8 @@ pub struct Session {
     _project: Project,
     diagnostics: DiagnosticQueue<Diagnostic>,
 
+    stream: EventStream,
     proxy: SessionProxy,
-    send: Sender<Event>,
-    recv: EventQueue,
 }
 
 impl Session {
@@ -52,14 +57,12 @@ impl Session {
     pub(super) fn new() -> Result<Self, Error> {
         trace!("Session initialised with scratch project");
 
-        let (send, recv) = bounded(512);
         let proxy = SessionManager::run()?;
 
         Ok(Self {
             _project: Project::default(),
             diagnostics: DiagnosticQueue::new(),
-            send,
-            recv,
+            stream: EventStream::new(),
             proxy,
         })
     }
@@ -80,8 +83,8 @@ impl Session {
     }
 
     /// Clone the event queue for subscribing to events
-    pub fn events(&self) -> EventQueue {
-        self.recv.clone()
+    pub fn events(&mut self) -> Result<EventQueue, Error> {
+        self.stream.reader().map_err(Error::Stream)
     }
 
     /// compile a set of incoming paths

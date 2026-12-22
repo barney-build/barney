@@ -99,8 +99,8 @@ pub async fn process(_bundle: &LocalisationResource, args: &ArgMatches) -> Resul
     let runner_proxy = proxy.clone();
 
     // Set up barney session + dispatch to our own UI
-    let session = Barney::scratch()?;
-    pipe_barney_events(proxy.clone(), session.events());
+    let mut session = Barney::scratch()?;
+    pipe_barney_events(proxy.clone(), session.events()?);
     session
         .compile(paths)
         .validate_only()

@@ -3,12 +3,7 @@
 
 //! Event notifications for subscribed consumers
 
-use crossbeam_channel::Receiver;
-
 use crate::{TaskId, diagnostics};
-
-// EventQueue as used for pushing events to clients
-pub type EventQueue = Receiver<Event>;
 
 /// A task based update
 #[derive(Debug, Clone, Copy)]
@@ -19,7 +14,7 @@ pub enum TaskEvent {
 }
 
 // The event that took place
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub enum Event {
     /// A task based event
     Task(TaskEvent),

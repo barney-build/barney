@@ -15,7 +15,8 @@ use bny_diag::BnyDiagnostic;
 use bny_schema::SchemaDiagnostic;
 
 mod events;
-pub use events::{Event, EventQueue, TaskEvent};
+pub use events::{Event, TaskEvent};
+pub use session::EventQueue;
 
 mod task;
 pub use task::{TaskId, TaskKind};
