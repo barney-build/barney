@@ -157,30 +157,35 @@ where
             .try_draw(|f| (view)(&state, f))
             .map_err(Error::Render)?;
 
-        loop {
+        let mut exiting = false;
+
+        while !exiting {
             select! {
-                // message loop
                 msg = rx.recv() => match msg {
                     Some(msg) => {
-                        let fnc = &mut update;
-                        match fnc(&mut state, &mut term.term, UpdatePayload::Message(msg)).map_err(Error::Update)? {
-                            ControlFlow::Exit => {
-                                // flush a last frame if we can
-                                term.term.try_draw(|f| (view)(&state, f)).map_err(Error::Render)?;
-                                return Ok(());
-                            }
-                            ControlFlow::Continue => {},
-                        }
-                        while let Ok(msg) = rx.try_recv() {
-                            if matches!(fnc(&mut state, &mut term.term, UpdatePayload::Message(msg)).map_err(Error::Update)?, ControlFlow::Exit) {
-                                return Ok(())
-                            }
+                        if matches!(
+                            (update)(&mut state, &mut term.term, UpdatePayload::Message(msg))
+                                .map_err(Error::Update)?,
+                            ControlFlow::Exit
+                        ) {
+                            exiting = true;
                         }
                         dirty = true;
+
+                        // Drain every already-queued message before exiting or waiting for next tick
+                        while let Ok(msg) = rx.try_recv() {
+                            if matches!(
+                                (update)(&mut state, &mut term.term, UpdatePayload::Message(msg))
+                                    .map_err(Error::Update)?,
+                                ControlFlow::Exit
+                            ) {
+                                exiting = true;
+                            }
+                            dirty = true;
+                        }
                     }
                     None => break,
                 },
-                // fps ticker / redraw
                 _ = ticker.tick(), if dirty => {
                     term.term.try_draw(|f| (view)(&state, f)).map_err(Error::Render)?;
                     dirty = false;
@@ -188,6 +193,12 @@ where
             }
         }
 
+        if dirty {
+            term.term
+                .try_draw(|f| (view)(&state, f))
+                .map_err(Error::Render)?;
+        }
+        io::Write::flush(&mut io::stdout()).map_err(Error::Terminal)?;
         Ok(())
     }
 }
