@@ -7,6 +7,6 @@
 //! domain-indexed tables, slab allocation and others.
 
 mod address_mask;
-pub use address_mask::{AddressMask, AddressMaskIterator};
+pub use address_mask::{AddressMask, AddressMaskIterator, SLOTS};
 
 pub mod bucket;

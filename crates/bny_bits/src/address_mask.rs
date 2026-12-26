@@ -26,12 +26,15 @@ impl AddressMask {
     /// Mark `range` (`start..end`, clamped to `SLOTS`) as allocated (`true`) or free (`false`).
     #[inline]
     pub fn set_range(&mut self, start: usize, end: usize, allocated: bool) {
-        if start > end {
+        let start = start.min(SLOTS);
+        let end = end.min(SLOTS);
+        if start >= end {
             return;
         }
 
+        let last = end - 1;
         let (start_word, start_bit) = Self::unpacked(start as u8);
-        let (end_word, end_bit) = Self::unpacked(end as u8);
+        let (end_word, end_bit) = Self::unpacked(last as u8);
 
         let lo_mask = u64::MAX << start_bit;
         let hi_mask = u64::MAX >> (63 - end_bit);
@@ -202,33 +205,34 @@ mod tests {
     fn set_range_single_cross_word_and_full() {
         let mut mask = AddressMask::default();
 
-        // Reversed range is a no-op
+        // Empty or reversed range is a no-op
+        mask.set_range(10, 10, true);
         mask.set_range(10, 9, true);
         assert_eq!(mask, AddressMask::default());
 
-        // Single slot inside one word
-        mask.set_range(5, 5, true);
+        // Single slot inside one word: 5..6
+        mask.set_range(5, 6, true);
         assert_eq!(mask.0[0], 1u64 << 5);
-        mask.set_range(5, 5, false);
+        mask.set_range(5, 6, false);
         assert_eq!(mask.0[0], 0);
 
-        // Cross-word span covering tail of word 0, all of word 1, head of word 2
-        mask.set_range(62, 130, true);
+        // Cross-word span covering tail of word 0, all of word 1, head of word 2: 62..131
+        mask.set_range(62, 131, true);
         for bit in 0..=255u8 {
-            assert_eq!(mask.get(bit), (62..=130).contains(&bit));
+            assert_eq!(mask.get(bit), (62..131).contains(&(bit as usize)));
         }
 
-        // Clear just the inner slice and verify edges stay set
-        mask.set_range(64, 127, false);
+        // Clear just the inner slice (64..128) and verify edges stay set
+        mask.set_range(64, 128, false);
         assert!(mask.get(63));
         assert!(!mask.get(64));
         assert!(!mask.get(127));
         assert!(mask.get(128));
 
-        // Full 256-bit span on and off
-        mask.set_range(0, u8::MAX as usize, true);
+        // Full 256-bit span (0..SLOTS) on and off, plus clamping above SLOTS
+        mask.set_range(0, SLOTS + 10, true);
         assert_eq!(mask.0, [u64::MAX; 4]);
-        mask.set_range(0, u8::MAX as usize, false);
+        mask.set_range(0, SLOTS, false);
         assert_eq!(mask.0, [0; 4]);
     }
 }
