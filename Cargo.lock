@@ -163,6 +163,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "bny_bits"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "bny_diag"
 version = "0.1.0"
 dependencies = [

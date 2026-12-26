@@ -4,6 +4,7 @@ resolver = "3"
 members = [
     "barney",
     "cli",
+    "crates/bny_bits",
     "crates/bny_diag",
     "crates/bny_i18n",
     "crates/bny_recipe",
