@@ -1,0 +1,9 @@
+[package]
+name = "bny_cache"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bny_bits = { path = "../bny_bits" }
+memmap2.workspace = true
+thiserror.workspace = true
