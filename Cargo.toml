@@ -5,7 +5,7 @@ members = [
     "barney",
     "cli",
     "crates/bny_bits",
-    "crates/bny_cache",
+    "crates/bny_cache", "crates/bny_container",
     "crates/bny_diag",
     "crates/bny_i18n",
     "crates/bny_recipe",
@@ -30,3 +30,6 @@ crossbeam-channel = "0.5.17"
 
 # bny_cache
 memmap2 = "0.9.12"
+
+# bny_container
+zerocopy = { version = "0.8.66", features = ["simd"] }

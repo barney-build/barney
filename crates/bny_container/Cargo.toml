@@ -1,0 +1,8 @@
+[package]
+name = "bny_container"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+zerocopy = { workspace = true, features = ["derive", "simd"]}
+thiserror.workspace = true
