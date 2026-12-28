@@ -3,4 +3,26 @@
 
 //! barney container APIs (binary container)
 
-pub mod header;
+mod container;
+pub use container::*;
+
+mod digest;
+pub use digest::*;
+
+mod directory;
+pub use directory::*;
+
+mod errors;
+pub use errors::*;
+
+mod header;
+pub use header::*;
+
+mod identity;
+pub use identity::*;
+
+mod provenance;
+pub use provenance::*;
+
+mod view;
+pub use view::*;

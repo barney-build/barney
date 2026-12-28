@@ -2,70 +2,16 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Barney container file header
-//! WIP
 
-use thiserror::Error;
 use zerocopy::{Immutable, KnownLayout, LittleEndian, TryFromBytes, U32, U64};
 
-#[derive(Debug, Error)]
-pub enum Error {
-    #[error("failed to read header")]
-    HeaderError,
-
-    #[error("invalid magic")]
-    InvalidMagic,
-
-    #[error("error reading digest")]
-    ProvenanceError,
-
-    #[error("error reading payload descriptors")]
-    PayloadError,
-
-    #[error("error reading blob descriptors")]
-    BlobError,
-
-    #[error("out of range")]
-    RangeError,
-}
+use crate::{Error, Identity};
 
 /// Explicit magic for compiled bny files
 pub const MAGIC: [u8; 8] = *b"BARNEY\0\0";
 
 /// Explicit version
 pub const CURRENT_VERSION: u32 = 1;
-
-pub mod vendor {
-    /// Official vendor
-    pub const BARNEY: u16 = 0;
-}
-
-pub mod identity {
-    /// Formal specification barney container
-    pub const FORMAL: u16 = 0;
-}
-
-/// Identity for the container to prevent loading anything we don't understand
-#[repr(C)]
-#[derive(Debug, Clone, Immutable, KnownLayout, TryFromBytes)]
-pub struct Identity {
-    vendor: U32<LittleEndian>,
-    model: U32<LittleEndian>,
-}
-
-/// 256-bit BLAKE3 digest
-#[repr(C)]
-#[derive(Debug, Clone, Immutable, KnownLayout, TryFromBytes)]
-pub struct Digest {
-    bytes: [u8; 32],
-}
-
-/// Input and output provenance for 1:1 cache/build/mapping
-#[repr(C)]
-#[derive(Debug, Clone, Immutable, KnownLayout, TryFromBytes)]
-pub struct Provenance {
-    input: Digest,
-    output: Digest,
-}
 
 /// V1 specific container header
 #[repr(C)]
@@ -98,171 +44,58 @@ pub struct Header {
     provenance_offset: U64<LittleEndian>,
 }
 
-#[repr(C)]
-#[derive(Debug, Immutable, TryFromBytes, KnownLayout)]
-pub struct DirectoryEntry {
-    digest: Digest,
-    offset: U64<LittleEndian>,
-    length: U64<LittleEndian>,
-
-    version: U32<LittleEndian>,
-    identity: Identity,
-
-    /// Flags currently unused
-    flags: U32<LittleEndian>,
-}
-
-#[repr(C)]
-#[derive(Debug, Immutable, TryFromBytes, KnownLayout)]
-pub struct BlobDirectory {
-    entries: [DirectoryEntry],
-}
-
-#[repr(C)]
-#[derive(Debug, Immutable, TryFromBytes, KnownLayout)]
-pub struct PayloadDirectory {
-    entries: [DirectoryEntry],
-}
-
-pub struct Container<'a> {
-    bytes: &'a [u8],
-}
-
-impl<'a> Container<'a> {
-    // Helper to grab a *checked* fixed region
-    fn region(bytes: &[u8], offset: u64, length: u64, core_length: u64) -> Result<&[u8], Error> {
-        let offset = usize::try_from(offset).map_err(|_| Error::RangeError)?;
-        let length = usize::try_from(length).map_err(|_| Error::RangeError)?;
-
-        let end = offset.checked_add(length).ok_or(Error::RangeError)?;
-
-        if end > usize::try_from(core_length).map_err(|_| Error::RangeError)? {
-            return Err(Error::RangeError);
-        }
-
-        bytes.get(offset..end).ok_or(Error::RangeError)
-    }
-
-    /// Return a usable, checked view of the container
-    pub fn view<'b>(&'b self) -> Result<ContainerView<'b>, Error> {
-        // Grab header + digest
-        let (header, _) =
-            Header::try_ref_from_prefix(self.bytes).map_err(|_| Error::HeaderError)?;
-
-        // Verify magic
-        if header.magic != MAGIC {
-            return Err(Error::InvalidMagic);
-        }
-
-        // Validate core length
-        let core_length =
-            usize::try_from(header.core_length.get()).map_err(|_| Error::RangeError)?;
-        if core_length > self.bytes.len() {
-            return Err(Error::RangeError);
-        }
-
-        let provenance_offset = header.provenance_offset.get();
-        let provenance = if provenance_offset != 0 {
-            let len = u64::try_from(size_of::<Provenance>()).map_err(|_| Error::RangeError)?;
-            let prov = Provenance::try_ref_from_bytes(Self::region(
-                self.bytes,
-                provenance_offset,
-                len,
-                header.core_length.get(),
-            )?)
-            .map_err(|_| Error::ProvenanceError)?;
-            Some(prov)
+impl Header {
+    pub fn validate(&self) -> Result<(), Error> {
+        if self.magic != MAGIC {
+            Err(Error::InvalidMagic)
         } else {
-            None
-        };
-
-        let num_payloads =
-            usize::try_from(header.num_payloads.get()).map_err(|_| Error::RangeError)?;
-
-        let payload_table_size: u64 = num_payloads
-            .checked_mul(size_of::<DirectoryEntry>())
-            .ok_or(Error::RangeError)?
-            .try_into()
-            .map_err(|_| Error::RangeError)?;
-
-        let (payload_directory, _) = PayloadDirectory::try_ref_from_prefix_with_elems(
-            Self::region(
-                self.bytes,
-                header.payloads_offset.get(),
-                payload_table_size,
-                header.core_length.get(),
-            )?,
-            num_payloads,
-        )
-        .map_err(|_| Error::PayloadError)?;
-
-        let num_blobs = usize::try_from(header.num_blobs.get()).map_err(|_| Error::RangeError)?;
-        let blob_table_size: u64 = num_blobs
-            .checked_mul(size_of::<DirectoryEntry>())
-            .ok_or(Error::RangeError)?
-            .try_into()
-            .map_err(|_| Error::RangeError)?;
-
-        let (blob_directory, _) = BlobDirectory::try_ref_from_prefix_with_elems(
-            Self::region(
-                self.bytes,
-                header.blobs_offset.get(),
-                blob_table_size,
-                header.core_length.get(),
-            )?,
-            num_blobs,
-        )
-        .map_err(|_| Error::BlobError)?;
-
-        Ok(ContainerView {
-            header,
-            provenance,
-            payload_directory,
-            blob_directory,
-        })
-    }
-}
-
-/// Given a set of input bytes, returns a usable view into a container
-pub struct ContainerView<'a> {
-    header: &'a Header,
-    provenance: Option<&'a Provenance>,
-    payload_directory: &'a PayloadDirectory,
-    blob_directory: &'a BlobDirectory,
-}
-
-impl ContainerView<'_> {
-    /// Access the payload directory entries
-    pub fn payloads(&self) -> &[DirectoryEntry] {
-        &self.payload_directory.entries
+            Ok(())
+        }
     }
 
-    /// Access the blob directory entries
-    pub fn blobs(&self) -> &[DirectoryEntry] {
-        &self.blob_directory.entries
+    /// Returns the core length
+    #[inline]
+    pub fn core_length(&self) -> u64 {
+        self.core_length.get()
     }
 
-    /// Access the header
-    pub fn header(&self) -> &Header {
-        self.header
+    /// Offset to start position of payload directory
+    #[inline]
+    pub fn payloads_offset(&self) -> u64 {
+        self.payloads_offset.get()
     }
 
-    /// Access provenance data
-    pub fn provenance(&self) -> Option<&Provenance> {
-        self.provenance
+    /// Retrieve number of specified payloads in directory
+    #[inline]
+    pub fn num_payloads(&self) -> u32 {
+        self.num_payloads.get()
+    }
+
+    /// Offset to start position of blobs directory
+    #[inline]
+    pub fn blobs_offset(&self) -> u64 {
+        self.blobs_offset.get()
+    }
+
+    /// Retrieve number of specified blobs in directory
+    #[inline]
+    pub fn num_blobs(&self) -> u32 {
+        self.num_blobs.get()
+    }
+
+    /// Returns provenance offset, NONE if set to 0
+    pub fn provenance_offset(&self) -> Option<u64> {
+        let prov = self.provenance_offset.get();
+        if prov == 0 { None } else { Some(prov) }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::header::{Digest, DirectoryEntry, Header, Identity, Provenance};
+    use crate::Header;
 
     #[test]
-    fn test_basic() {
+    fn test_sizing() {
         assert_eq!(size_of::<Header>(), 64);
-        assert_eq!(size_of::<Identity>(), 8);
-        assert_eq!(size_of::<Digest>(), 32);
-        assert_eq!(size_of::<Provenance>(), 64);
-        assert_eq!(size_of::<DirectoryEntry>(), 64);
     }
 }
