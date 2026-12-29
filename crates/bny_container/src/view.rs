@@ -19,12 +19,12 @@ pub struct ContainerView<'a> {
 impl ContainerView<'_> {
     // Helper to grab a *checked* fixed region
     fn region(bytes: &[u8], offset: u64, length: u64, core_length: u64) -> Result<&[u8], Error> {
-        let offset = usize::try_from(offset).map_err(|_| Error::RangeError)?;
-        let length = usize::try_from(length).map_err(|_| Error::RangeError)?;
+        let offset = usize::try_from(offset).map_err(Error::InvalidNumeric)?;
+        let length = usize::try_from(length).map_err(Error::InvalidNumeric)?;
 
         let end = offset.checked_add(length).ok_or(Error::RangeError)?;
 
-        if end > usize::try_from(core_length).map_err(|_| Error::RangeError)? {
+        if end > usize::try_from(core_length).map_err(Error::InvalidNumeric)? {
             return Err(Error::RangeError);
         }
 

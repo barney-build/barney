@@ -3,7 +3,7 @@
 
 //! Barney container encapsulation
 
-use crate::{ContainerView, Error};
+use crate::{ContainerSchema, ContainerView, Error};
 
 /// A container is simply a way to materialise a container *view*
 pub struct Container<'a> {
@@ -11,8 +11,24 @@ pub struct Container<'a> {
 }
 
 impl<'a> Container<'a> {
-    /// Return a usable, checked view of the container
-    pub fn view<'b>(&'b self) -> Result<ContainerView<'b>, Error> {
-        ContainerView::new(self.bytes)
+    /// Return a container oriented view of the storage and allow the underlying
+    /// schema to validate it
+    pub fn view<'b, S: ContainerSchema>(&'b self) -> Result<S::View<'b>, Error> {
+        let view = ContainerView::new(self.bytes)?;
+        if view.header().identity() != S::IDENTITY {
+            return Err(Error::IdentityMismatch {
+                expected: S::IDENTITY,
+                encountered: view.header().identity(),
+            });
+        }
+
+        if view.header().version() != S::VERSION {
+            return Err(Error::VersionMismatch {
+                expected: S::VERSION,
+                encountered: view.header().version(),
+            });
+        }
+
+        S::open(view)
     }
 }

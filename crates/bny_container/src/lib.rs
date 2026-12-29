@@ -24,5 +24,8 @@ pub use identity::*;
 mod provenance;
 pub use provenance::*;
 
+mod schema;
+pub use schema::*;
+
 mod view;
 pub use view::*;

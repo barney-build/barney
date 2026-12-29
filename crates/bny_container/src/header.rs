@@ -88,6 +88,16 @@ impl Header {
         let prov = self.provenance_offset.get();
         if prov == 0 { None } else { Some(prov) }
     }
+
+    /// Returns the header assigned identity
+    pub fn identity(&self) -> Identity {
+        self.identity
+    }
+
+    /// Retrieve the version
+    pub fn version(&self) -> u32 {
+        self.version.get()
+    }
 }
 
 #[cfg(test)]
