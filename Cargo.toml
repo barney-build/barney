@@ -33,3 +33,4 @@ memmap2 = "0.9.12"
 
 # bny_container
 zerocopy = { version = "0.8.66", features = ["simd"] }
+blake3 = { version = "1.8.9", features = ["digest"] }

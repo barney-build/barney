@@ -3,7 +3,7 @@
 
 //! Barney container file header
 
-use zerocopy::{Immutable, KnownLayout, LittleEndian, TryFromBytes, U32, U64};
+use zerocopy::{Immutable, IntoBytes, KnownLayout, LittleEndian, TryFromBytes, U32, U64};
 
 use crate::{Error, Identity};
 
@@ -15,7 +15,7 @@ pub const CURRENT_VERSION: u32 = 1;
 
 /// V1 specific container header
 #[repr(C)]
-#[derive(Debug, Clone, Immutable, KnownLayout, TryFromBytes)]
+#[derive(Debug, Clone, Immutable, KnownLayout, TryFromBytes, IntoBytes)]
 pub struct Header {
     /// Expects to be `BARNEY\0\0`
     magic: [u8; 8],
@@ -27,15 +27,15 @@ pub struct Header {
     identity: Identity,
 
     /// Payload directory storage
-    payloads_offset: U64<LittleEndian>,
-    num_payloads: U32<LittleEndian>,
+    pub(crate) payloads_offset: U64<LittleEndian>,
+    pub(crate) num_payloads: U32<LittleEndian>,
 
     /// Blob storage
     blobs_offset: U64<LittleEndian>,
-    num_blobs: U32<LittleEndian>,
+    pub(crate) num_blobs: U32<LittleEndian>,
 
     /// Length of core addressable file
-    core_length: U64<LittleEndian>,
+    pub(crate) core_length: U64<LittleEndian>,
 
     /// As yet unused flags
     flags: U32<LittleEndian>,
@@ -45,6 +45,21 @@ pub struct Header {
 }
 
 impl Header {
+    /// Create a new reserved header
+    pub(crate) fn new(version: u32, identity: Identity) -> Self {
+        Self {
+            magic: MAGIC,
+            version: U32::new(version),
+            identity,
+            payloads_offset: U64::new(0),
+            num_payloads: U32::new(0),
+            blobs_offset: U64::new(0),
+            num_blobs: U32::new(0),
+            core_length: U64::new(0),
+            flags: U32::new(0),
+            provenance_offset: U64::new(0),
+        }
+    }
     pub fn validate(&self) -> Result<(), Error> {
         if self.magic != MAGIC {
             Err(Error::InvalidMagic)
@@ -91,7 +106,7 @@ impl Header {
 
     /// Returns the header assigned identity
     pub fn identity(&self) -> Identity {
-        self.identity
+        self.identity.clone()
     }
 
     /// Retrieve the version

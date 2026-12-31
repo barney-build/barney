@@ -4,9 +4,25 @@
 //! Barney container file header
 //! WIP
 
+use thiserror::Error;
 use zerocopy::TryFromBytes;
 
-use crate::{BlobDirectory, DirectoryEntry, Error, Header, PayloadDirectory, Provenance};
+use crate::{
+    BlobDirectory, DirectoryEntry, Error, Header, Identity, PayloadDirectory, PayloadSchema,
+    Provenance,
+};
+
+#[derive(Debug, Error)]
+pub enum ReaderError {
+    #[error(
+        "could not find payload by identity {payload_identity} in schema `{payload_schema}` in loaded container `{container_identity}`"
+    )]
+    MissingPayload {
+        payload_schema: &'static str,
+        payload_identity: Identity,
+        container_identity: Identity,
+    },
+}
 
 /// Given a set of input bytes, returns a usable view into a container
 pub struct ContainerView<'a> {
@@ -14,9 +30,10 @@ pub struct ContainerView<'a> {
     provenance: Option<&'a Provenance>,
     payload_directory: &'a PayloadDirectory,
     blob_directory: &'a BlobDirectory,
+    bytes: &'a [u8],
 }
 
-impl ContainerView<'_> {
+impl<'a> ContainerView<'a> {
     // Helper to grab a *checked* fixed region
     fn region(bytes: &[u8], offset: u64, length: u64, core_length: u64) -> Result<&[u8], Error> {
         let offset = usize::try_from(offset).map_err(Error::InvalidNumeric)?;
@@ -102,6 +119,7 @@ impl ContainerView<'_> {
             provenance,
             payload_directory,
             blob_directory,
+            bytes,
         })
     }
 
@@ -123,5 +141,49 @@ impl ContainerView<'_> {
     /// Access provenance data
     pub fn provenance(&self) -> Option<&Provenance> {
         self.provenance
+    }
+
+    /// Access a payload by its schema
+    pub fn payload<P: PayloadSchema>(&self) -> Result<P::View<'a>, Error> {
+        let entry = self
+            .payload_directory
+            .entries()
+            .iter()
+            .find(|p| p.identity == P::IDENTITY)
+            .ok_or_else(|| ReaderError::MissingPayload {
+                payload_schema: P::ID,
+                payload_identity: P::IDENTITY,
+                container_identity: self.header.identity(),
+            })?;
+
+        let data = Self::region(
+            self.bytes,
+            entry.offset.get(),
+            entry.length.get(),
+            self.header().core_length(),
+        )?;
+        let pv = PayloadView::open(entry, data);
+        P::open(pv)
+    }
+}
+
+pub struct PayloadView<'a> {
+    entry: &'a DirectoryEntry,
+    data: &'a [u8],
+}
+
+impl<'a> PayloadView<'a> {
+    fn open(entry: &'a DirectoryEntry, data: &'a [u8]) -> PayloadView<'a> {
+        Self { entry, data }
+    }
+
+    /// Retrieve the data for this entry
+    pub fn data(&self) -> &'a [u8] {
+        self.data
+    }
+
+    /// Access the directory entry itself
+    pub fn entry(&self) -> &'a DirectoryEntry {
+        self.entry
     }
 }

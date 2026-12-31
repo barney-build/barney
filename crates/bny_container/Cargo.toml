@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 zerocopy = { workspace = true, features = ["derive", "simd"]}
 thiserror.workspace = true
+blake3.workspace = true

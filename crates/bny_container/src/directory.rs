@@ -3,22 +3,35 @@
 
 //! Barney container payload and blob directories
 
-use zerocopy::{Immutable, KnownLayout, LittleEndian, TryFromBytes, U32, U64};
+use zerocopy::{Immutable, IntoBytes, KnownLayout, LittleEndian, TryFromBytes, U32, U64};
 
-use crate::{Digest, Identity};
+use crate::{Digest, IDENTITY_BACKPATCHING, Identity};
 
 #[repr(C)]
-#[derive(Debug, Immutable, TryFromBytes, KnownLayout)]
+#[derive(Debug, Immutable, TryFromBytes, KnownLayout, IntoBytes)]
 pub struct DirectoryEntry {
-    digest: Digest,
-    offset: U64<LittleEndian>,
-    length: U64<LittleEndian>,
+    pub(crate) digest: Digest,
+    pub(crate) offset: U64<LittleEndian>,
+    pub(crate) length: U64<LittleEndian>,
 
-    version: U32<LittleEndian>,
-    identity: Identity,
+    pub(crate) version: U32<LittleEndian>,
+    pub(crate) identity: Identity,
 
     /// Flags currently unused
-    flags: U32<LittleEndian>,
+    pub(crate) flags: U32<LittleEndian>,
+}
+
+impl DirectoryEntry {
+    pub(crate) fn backpatching() -> Self {
+        Self {
+            digest: Digest::new([0; 32]),
+            offset: U64::new(0),
+            length: U64::new(0),
+            version: U32::new(0),
+            identity: IDENTITY_BACKPATCHING,
+            flags: U32::new(0),
+        }
+    }
 }
 
 #[repr(C)]

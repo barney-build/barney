@@ -3,7 +3,9 @@
 
 //! Barney identities
 
-use zerocopy::{Immutable, KnownLayout, LittleEndian, TryFromBytes, U32};
+use std::fmt::{self, Display};
+
+use zerocopy::{Immutable, IntoBytes, KnownLayout, LittleEndian, TryFromBytes, U32};
 
 pub mod vendors {
     /// Official vendor
@@ -16,7 +18,11 @@ pub mod reserved {
     pub const WILDCARD: u32 = 0xFFFF_FFFF;
 }
 
+/// Placeholder identity to ensure nobody loads broken files.
+pub const IDENTITY_BACKPATCHING: Identity = Identity::new(0x0000_0000, 0x0000_0000);
+
 /// Vendor class matching on identities
+#[derive(Debug)]
 pub enum VendorClass {
     Unspecified,
     SpecAssigned,
@@ -24,6 +30,19 @@ pub enum VendorClass {
     Ephemeral,
     Any,
     Illegal,
+}
+
+impl Display for VendorClass {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            VendorClass::Unspecified => f.write_str("unspecified"),
+            VendorClass::SpecAssigned => f.write_str("spec-assigned"),
+            VendorClass::RegisteredExtension => f.write_str("registered-extension"),
+            VendorClass::Ephemeral => f.write_str("ephemeral"),
+            VendorClass::Any => f.write_str("match-any"),
+            VendorClass::Illegal => f.write_str("[illegal]"),
+        }
+    }
 }
 
 impl From<u32> for VendorClass {
@@ -42,7 +61,18 @@ impl From<u32> for VendorClass {
 /// Identity for the container to prevent loading anything we don't understand
 #[repr(C)]
 #[derive(
-    Debug, Clone, Copy, Immutable, KnownLayout, TryFromBytes, PartialEq, PartialOrd, Ord, Eq, Hash,
+    Debug,
+    Clone,
+    //Copy,
+    Immutable,
+    KnownLayout,
+    IntoBytes,
+    TryFromBytes,
+    PartialEq,
+    PartialOrd,
+    Ord,
+    Eq,
+    Hash,
 )]
 pub struct Identity {
     vendor: U32<LittleEndian>,
@@ -59,18 +89,29 @@ impl Identity {
     }
 
     /// Calculate the vendor class for validation
-    pub fn vendor_class(self) -> VendorClass {
+    pub fn vendor_class(&self) -> VendorClass {
         VendorClass::from(self.vendor.get())
     }
 
     /// Return the vendor provided Id for this identity
-    pub fn vendor(self) -> u32 {
+    pub fn vendor(&self) -> u32 {
         self.vendor.get()
     }
 
     /// Return the vendor specified model for this identity
-    pub fn model(self) -> u32 {
+    pub fn model(&self) -> u32 {
         self.model.get()
+    }
+}
+
+impl Display for Identity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_fmt(format_args!(
+            "Identity{{vendor: {}, vendor_class: {}, model: {}}}",
+            self.vendor(),
+            self.vendor_class(),
+            self.model()
+        ))
     }
 }
 

@@ -29,3 +29,6 @@ pub use schema::*;
 
 mod view;
 pub use view::*;
+
+mod writer;
+pub use writer::*;
