@@ -8,21 +8,19 @@ use thiserror::Error;
 use zerocopy::TryFromBytes;
 
 use crate::{
-    BlobDirectory, DirectoryEntry, Error, Header, Identity, PayloadDirectory, PayloadSchema,
-    Provenance, validate,
+    BlobDirectory, BlobSchema, DirectoryEntry, EntryKind, Error, Header, Identity,
+    PayloadDirectory, PayloadSchema, Provenance, validate,
 };
 
 use crate::IntoTypedReadError;
 
 #[derive(Debug, Error)]
 pub enum ReaderError {
-    #[error(
-        "could not find payload by identity {payload_identity} in schema `{payload_schema}` in loaded container `{container_identity}`"
-    )]
-    MissingPayload {
-        payload_schema: &'static str,
-        payload_identity: Identity,
-        container_identity: Identity,
+    #[error("could not find {kind} by identity {identity} in schema `{schema}`")]
+    MissingEntry {
+        schema: &'static str,
+        identity: Identity,
+        kind: EntryKind,
     },
 }
 
@@ -109,6 +107,11 @@ impl<'a> ContainerView<'a> {
         )
         .into_typed_read_error()?;
 
+        validate::extents(
+            payload_directory.entries().iter(),
+            blob_directory.entries().iter(),
+        )?;
+
         Ok(ContainerView {
             header,
             provenance,
@@ -138,37 +141,69 @@ impl<'a> ContainerView<'a> {
         self.provenance
     }
 
+    // Helper to grab the entry + data region by directory + byte range
+    fn find_entry<'d>(
+        bytes: &'a [u8],
+        table: &'d [DirectoryEntry],
+        schema: &'static str,
+        identity: Identity,
+        kind: EntryKind,
+        core_length: u64,
+    ) -> Result<(&'d DirectoryEntry, &'a [u8]), Error> {
+        let entry =
+            table
+                .iter()
+                .find(|p| p.identity == identity)
+                .ok_or(ReaderError::MissingEntry {
+                    schema,
+                    identity,
+                    kind,
+                })?;
+        let data = Self::region(bytes, entry.offset.get(), entry.length.get(), core_length)?;
+
+        Ok((entry, data))
+    }
+
     /// Access a payload by its schema
     pub fn payload<P: PayloadSchema>(&self) -> Result<P::View<'a>, Error> {
-        let entry = self
-            .payload_directory
-            .entries()
-            .iter()
-            .find(|p| p.identity == P::IDENTITY)
-            .ok_or_else(|| ReaderError::MissingPayload {
-                payload_schema: P::ID,
-                payload_identity: P::IDENTITY,
-                container_identity: self.header.identity(),
-            })?;
-
-        let data = Self::region(
+        let (entry, data) = Self::find_entry(
             self.bytes,
-            entry.offset.get(),
-            entry.length.get(),
+            self.payload_directory(),
+            P::ID,
+            P::IDENTITY,
+            EntryKind::Payload,
             self.header().core_length(),
         )?;
-        let pv = PayloadView::open(entry, data);
+        validate::payload::<P>(entry)?;
+
+        let pv = PayloadView::open(entry.clone(), data);
         P::open(pv)
+    }
+
+    /// Access a blob by its schema
+    pub fn blob<B: BlobSchema>(&self) -> Result<B::View<'a>, Error> {
+        let (entry, data) = Self::find_entry(
+            self.bytes,
+            self.blob_directory(),
+            B::ID,
+            B::IDENTITY,
+            EntryKind::Blob,
+            self.header().core_length(),
+        )?;
+        validate::blob::<B>(entry)?;
+
+        let pv = BlobView::open(entry.clone(), data);
+        B::open(pv)
     }
 }
 
 pub struct DataView<'a> {
-    entry: &'a DirectoryEntry,
+    entry: DirectoryEntry,
     data: &'a [u8],
 }
 
 impl<'a> DataView<'a> {
-    fn open(entry: &'a DirectoryEntry, data: &'a [u8]) -> DataView<'a> {
+    fn open(entry: DirectoryEntry, data: &'a [u8]) -> DataView<'a> {
         Self { entry, data }
     }
 
@@ -178,8 +213,8 @@ impl<'a> DataView<'a> {
     }
 
     /// Access the directory entry itself
-    pub fn entry(&self) -> &'a DirectoryEntry {
-        self.entry
+    pub fn entry(&'a self) -> &'a DirectoryEntry {
+        &self.entry
     }
 }
 

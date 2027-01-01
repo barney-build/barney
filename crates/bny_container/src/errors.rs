@@ -117,6 +117,14 @@ pub enum SchemaError {
         kind: EntryKind,
     },
 
+    #[error("schema `{schema}` expected entry {kind} version `{expected}`, not `{encountered}`")]
+    IllegalEntryVersion {
+        schema: &'static str,
+        kind: EntryKind,
+        expected: u32,
+        encountered: u32,
+    },
+
     /// extreme schema cases like checked_sub bork
     #[error("file beyond usability limits")]
     Hosed,
@@ -140,6 +148,29 @@ pub enum Error {
     InvalidMagic {
         expected: [u8; 8],
         encountered: [u8; 8],
+    },
+
+    /// Overflow ie deliberate rewinding.
+    #[error("section {kind} size would overflow u64")]
+    SectionOverflow { kind: EntryKind, identity: Identity },
+
+    #[error(
+        "section {kind} with identity {identity_first} overlaps neighbour with identity {identity_second}"
+    )]
+    SectionOverlap {
+        kind: EntryKind,
+        offset_first: u64,
+        offset_second: u64,
+        length_first: u64,
+        identity_first: Identity,
+        identity_second: Identity,
+    },
+
+    #[error("section {kind} should have {expected} entries, not {encountered}")]
+    InvalidEntryCount {
+        kind: EntryKind,
+        expected: usize,
+        encountered: usize,
     },
 
     #[error("out of range")]

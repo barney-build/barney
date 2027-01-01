@@ -8,7 +8,7 @@ use zerocopy::{Immutable, IntoBytes, KnownLayout, LittleEndian, TryFromBytes, U3
 use crate::{Digest, IDENTITY_BACKPATCHING, Identity};
 
 #[repr(C)]
-#[derive(Debug, Immutable, TryFromBytes, KnownLayout, IntoBytes)]
+#[derive(Debug, Clone, Immutable, TryFromBytes, KnownLayout, IntoBytes)]
 pub struct DirectoryEntry {
     pub(crate) digest: Digest,
     pub(crate) offset: U64<LittleEndian>,
@@ -31,6 +31,26 @@ impl DirectoryEntry {
             identity: IDENTITY_BACKPATCHING,
             flags: U32::new(0),
         }
+    }
+
+    /// Retrieve the version field
+    pub fn version(&self) -> u32 {
+        self.version.get()
+    }
+
+    /// Retrieve the identity
+    pub fn identity(&self) -> Identity {
+        self.identity
+    }
+
+    /// Retrieve the offset
+    pub fn offset(&self) -> u64 {
+        self.offset.get()
+    }
+
+    /// Retrieve length
+    pub fn length(&self) -> u64 {
+        self.length.get()
     }
 }
 

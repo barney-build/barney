@@ -289,6 +289,9 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
         let blob_entries = self.emit_entries(&mut target, blobs.iter())?;
         self.blobs = blobs;
 
+        // verify the extents
+        validate::extents(payload_entries.iter(), blob_entries.iter())?;
+
         // rewrite payload directory
         self.emit_directory(&mut target, self.payloads_start, payload_entries.iter())?;
 

@@ -3,7 +3,10 @@
 
 //! Barney container validation APIs
 
-use crate::{ContainerSchema, EntryKind, Error, Header, Identity, SchemaError, header};
+use crate::{
+    BlobSchema, ContainerSchema, DirectoryEntry, EntryKind, Error, Header, Identity, PayloadSchema,
+    SchemaError, header,
+};
 
 /// Validate the set of payloads vs the schema requirements
 pub fn payloads<'a, S, I>(payloads: I) -> Result<(), Error>
@@ -118,4 +121,75 @@ pub fn envelope(header: &Header, file_size: u64) -> Result<(), Error> {
     }
 
     Ok(())
+}
+
+/// Verify the extents for payloads + blobs to not overlap
+pub fn extents<'a, I>(payloads: I, blobs: I) -> Result<(), Error>
+where
+    I: Iterator<Item = &'a DirectoryEntry>,
+{
+    let all_data = payloads
+        .map(|p| (EntryKind::Payload, p))
+        .chain(blobs.map(|b| (EntryKind::Blob, b)));
+
+    let mut peeker = all_data.peekable();
+
+    while let Some((kind, entry)) = peeker.next() {
+        let usable_end =
+            entry
+                .offset()
+                .checked_add(entry.length())
+                .ok_or(Error::SectionOverflow {
+                    identity: entry.identity(),
+                    kind,
+                })?;
+        if let Some((_, next)) = peeker.peek()
+            && usable_end >= next.offset()
+        {
+            return Err(Error::SectionOverlap {
+                kind,
+                offset_first: entry.offset(),
+                offset_second: next.offset(),
+                length_first: entry.offset(),
+                identity_first: entry.identity(),
+                identity_second: next.identity(),
+            });
+        }
+    }
+
+    Ok(())
+}
+
+/// Validates a single directory entry (basically just version right now)
+fn directory_entry(
+    schema_id: &'static str,
+    version: u32,
+    kind: EntryKind,
+    entry: &DirectoryEntry,
+) -> Result<(), Error> {
+    if version != entry.version() {
+        return Err(Error::Schema(SchemaError::IllegalEntryVersion {
+            schema: schema_id,
+            kind,
+            expected: version,
+            encountered: entry.version(),
+        }));
+    }
+    Ok(())
+}
+
+/// Validate a single blob directory entry
+pub fn blob<S>(entry: &DirectoryEntry) -> Result<(), Error>
+where
+    S: BlobSchema,
+{
+    directory_entry(S::ID, S::VERSION, EntryKind::Blob, entry)
+}
+
+/// Validate a single payload directory entry
+pub fn payload<S>(entry: &DirectoryEntry) -> Result<(), Error>
+where
+    S: PayloadSchema,
+{
+    directory_entry(S::ID, S::VERSION, EntryKind::Payload, entry)
 }
