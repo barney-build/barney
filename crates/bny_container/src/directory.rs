@@ -5,7 +5,7 @@
 
 use zerocopy::{Immutable, IntoBytes, KnownLayout, LittleEndian, TryFromBytes, U32, U64};
 
-use crate::{Digest, IDENTITY_BACKPATCHING, Identity};
+use crate::{Digest, Identity};
 
 #[repr(C)]
 #[derive(Debug, Clone, Immutable, TryFromBytes, KnownLayout, IntoBytes)]
@@ -22,17 +22,6 @@ pub struct DirectoryEntry {
 }
 
 impl DirectoryEntry {
-    pub(crate) fn backpatching() -> Self {
-        Self {
-            digest: Digest::new([0; 32]),
-            offset: U64::new(0),
-            length: U64::new(0),
-            version: U32::new(0),
-            identity: IDENTITY_BACKPATCHING,
-            flags: U32::new(0),
-        }
-    }
-
     /// Retrieve the version field
     pub fn version(&self) -> u32 {
         self.version.get()

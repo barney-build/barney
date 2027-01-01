@@ -19,10 +19,10 @@
 //! and then filled in once known and verified.
 
 use std::{
-    io::{self, BufWriter, Seek, SeekFrom, Write},
+    io::{self, SeekFrom, Write},
     marker::PhantomData,
-    mem,
     num::TryFromIntError,
+    range::Range,
 };
 
 use crate::{
@@ -32,19 +32,16 @@ use crate::{
 use thiserror::Error;
 use zerocopy::{IntoBytes, U32, U64};
 
+mod binary_writer;
+pub use binary_writer::*;
 mod context;
 pub use context::{ContainerWriteContext, WriteContext};
 
 /// Writer for barney container files
 pub struct Writer<'a, S: ContainerSchema> {
     phantom: PhantomData<fn() -> S>,
-    header: Header,
     payloads: Vec<PendingSchemaData<'a>>,
     blobs: Vec<PendingSchemaData<'a>>,
-    core_length: usize,
-    payloads_start: usize,
-    blobs_start: usize,
-    stream_start: u64,
 }
 
 /// Builder pattern to create a valid writer
@@ -75,6 +72,9 @@ pub fn build<'a, S: ContainerSchema>() -> WriteBuilder<'a, S> {
 pub enum WriterError {
     #[error(transparent)]
     Numeric(#[from] TryFromIntError),
+
+    #[error("stream: {0}")]
+    Stream(#[from] BinaryWriterError),
 
     /// the writer was instantiate wrong idfk
     #[error("invalid writer")]
@@ -119,64 +119,29 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
         payloads: Vec<PendingSchemaData<'a>>,
         blobs: Vec<PendingSchemaData<'a>>,
     ) -> Result<Self, Error> {
-        let mut header = Header::new(S::VERSION, S::IDENTITY);
-        header.magic = header::MAGIC_BACKPATCHING;
-        header.num_payloads = U32::new(payloads.len().try_into()?);
-
         // Validate the payload set
         validate::payloads::<S, _>(payloads.iter().map(|p| &p.identity))?;
         validate::blobs::<S, _>(blobs.iter().map(|b| &b.identity))?;
 
         Ok(Self {
-            stream_start: 0,
-            header,
             phantom: PhantomData,
             payloads,
             blobs,
-            core_length: 0,
-            payloads_start: 0,
-            blobs_start: 0,
         })
-    }
-
-    /// reserve directory entries for later backpatching
-    fn reserve_entries<'p, W, I>(&mut self, target: &'p mut W, entries: I) -> Result<(), Error>
-    where
-        W: io::Write + io::Seek,
-        I: Iterator<Item = &'p PendingSchemaData<'p>>,
-    {
-        for _ in entries {
-            target
-                .write_all(DirectoryEntry::backpatching().as_bytes())
-                .map_err(WriterError::IO)
-                .map_err(Error::Writer)?;
-            self.core_length = self
-                .core_length
-                .checked_add(size_of::<DirectoryEntry>())
-                .ok_or(WriterError::Range)
-                .map_err(Error::Writer)?;
-        }
-
-        Ok(())
     }
 
     /// Emit the entries for real, calling their write methods
     /// and producing updated directory entries
-    fn emit_entries<'p, W, I>(
-        &mut self,
-        target: &'p mut W,
+    fn emit_entries<'p, I>(
+        target: &'p mut dyn BinaryWriter,
         entries: I,
     ) -> Result<Vec<DirectoryEntry>, Error>
     where
-        W: io::Write + io::Seek,
         I: Iterator<Item = &'p PendingSchemaData<'p>>,
     {
         let mut resolved = vec![];
         for entry in entries {
-            let start_pos = target
-                .stream_position()
-                .map_err(WriterError::IO)
-                .map_err(Error::Writer)?;
+            let start_pos = target.logical_position();
 
             let mut ctx = WriteContext::new(target, start_pos);
             entry
@@ -192,131 +157,98 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
         Ok(resolved)
     }
 
-    /// Relink directory entries at the given offset
-    pub fn emit_directory<'p, W, I>(
-        &mut self,
-        target: &'p mut W,
-        start_offset: usize,
-        entries: I,
-    ) -> Result<(), Error>
-    where
-        W: io::Write + io::Seek,
-        I: Iterator<Item = &'p DirectoryEntry>,
-    {
-        target
-            .seek(self.seek_from_start(start_offset.try_into()?))
-            .map_err(WriterError::IO)
-            .map_err(Error::Writer)?;
-        for item in entries {
-            target
-                .write_all(item.as_bytes())
-                .map_err(WriterError::IO)
-                .map_err(Error::Writer)?;
-
-            self.core_length = self
-                .core_length
-                .checked_add(item.length.get().try_into()?)
-                .ok_or(WriterError::Range)?;
-        }
-
-        Ok(())
-    }
-
-    /// Finish/seal the header and write it
-    fn finish_header<W>(&mut self, target: &mut W) -> Result<(), Error>
-    where
-        W: io::Write + io::Seek,
-    {
-        target
-            .seek(self.seek_from_start(0))
-            .map_err(WriterError::IO)
-            .map_err(Error::Writer)?;
-
-        // Map logical sizing
-        self.header.magic = header::MAGIC;
-        self.header.payloads_offset = U64::new(self.payloads_start.try_into()?);
-        self.header.blobs_offset = U64::new(self.blobs_start.try_into()?);
-        self.header.core_length = U64::new(self.core_length.try_into()?);
-
-        // In case we ever add specifics to the validation make sure we don't drift!
-        validate::envelope(&self.header, self.header.core_length())?;
-        validate::header::<S>(&self.header)?;
-
-        target
-            .write_all(self.header.as_bytes())
-            .map_err(WriterError::IO)
-            .map_err(Error::Writer)?;
-
-        Ok(())
-    }
-
     /// Perform all writing and consume the writer
-    pub fn write<W>(mut self, target_underlying: &mut W) -> Result<(), Error>
+    pub fn write<W>(self, target_underlying: &mut W) -> Result<(), Error>
     where
         W: io::Write + io::Seek,
     {
-        let mut target = BufWriter::new(target_underlying);
+        let Self {
+            payloads, blobs, ..
+        } = self;
 
-        // record our initial start point
-        self.stream_start = target
-            .stream_position()
-            .map_err(WriterError::IO)
-            .map_err(Error::Writer)?;
+        let mut writer =
+            AlignedContainerWriter::new(target_underlying).map_err(WriterError::Stream)?;
 
-        // Begin envelope with standard header
-        target
-            .write_all(self.header.as_bytes())
-            .map_err(WriterError::IO)
-            .map_err(Error::Writer)?;
-        let ip = size_of::<Header>();
-        self.core_length = ip;
+        // Reserve the header
+        let header_range = writer
+            .reserve(size_of::<Header>())
+            .map_err(WriterError::Stream)?;
 
-        // steal payloads
-        let payloads = mem::take(&mut self.payloads);
-        // Record payload directory start
-        self.payloads_start = ip;
-        self.reserve_entries(&mut target, payloads.iter())?;
+        // reserve payload directory
+        let payload_size = payloads
+            .len()
+            .checked_mul(size_of::<DirectoryEntry>())
+            .ok_or(WriterError::Range)?;
+        let payload_range = writer.reserve(payload_size).map_err(WriterError::Stream)?;
 
-        // likewise blobs
-        let blobs = mem::take(&mut self.blobs);
-        self.blobs_start = self.core_length;
-        self.reserve_entries(&mut target, blobs.iter())?;
+        // Reserve blob directory
+        let blob_size = blobs
+            .len()
+            .checked_mul(size_of::<DirectoryEntry>())
+            .ok_or(WriterError::Range)?;
+        let blob_range = writer.reserve(blob_size).map_err(WriterError::Stream)?;
 
-        // write all payloads
-        let payload_entries = self.emit_entries(&mut target, payloads.iter())?;
-        self.payloads = payloads;
+        // write the payloads
+        let payload_entries = Self::emit_entries(&mut writer, payloads.iter())?;
 
-        let blob_entries = self.emit_entries(&mut target, blobs.iter())?;
-        self.blobs = blobs;
+        // write the blobs
+        let blob_entries = Self::emit_entries(&mut writer, blobs.iter())?;
 
         // verify the extents
         validate::extents(payload_entries.iter(), blob_entries.iter())?;
 
-        // rewrite payload directory
-        self.emit_directory(&mut target, self.payloads_start, payload_entries.iter())?;
+        // patch the buhjesus out of everything
+        let patch_set = payload_entries.iter().chain(blob_entries.iter());
 
-        // rewrite blob directory
-        self.emit_directory(&mut target, self.blobs_start, blob_entries.iter())?;
+        for (i, patch) in patch_set.into_iter().enumerate() {
+            let start = size_of::<DirectoryEntry>()
+                .checked_mul(i)
+                .ok_or(WriterError::Range)?
+                .try_into()?;
+            let full_start = payload_range
+                .start
+                .checked_add(start)
+                .ok_or(WriterError::Range)?;
+            let end = full_start
+                .checked_add(size_of::<DirectoryEntry>().try_into()?)
+                .ok_or(WriterError::Range)?;
+            let rng = Range {
+                start: full_start,
+                end,
+            };
+            writer
+                .patch(rng, patch.as_bytes())
+                .map_err(WriterError::Stream)?;
+        }
 
-        // Finish up the header itself
-        self.finish_header(&mut target)?;
+        // Map logical sizing
+        let mut header = Header::new(S::VERSION, S::IDENTITY);
+        header.magic = header::MAGIC;
+        header.payloads_offset = U64::new(payload_range.start);
+        header.num_payloads = U32::new(payloads.len().try_into()?);
+        header.blobs_offset = U64::new(blob_range.start);
+        header.num_blobs = U32::new(blobs.len().try_into()?);
+        header.core_length = U64::new(writer.logical_position());
 
-        target
+        writer
+            .patch(header_range, header.as_bytes())
+            .map_err(WriterError::Stream)?;
+
+        // In case we ever add specifics to the validation make sure we don't drift!
+        validate::envelope(&header, header.core_length())?;
+        validate::header::<S>(&header)?;
+
+        writer
             .flush()
             .map_err(WriterError::IO)
             .map_err(Error::Writer)?;
 
-        target
-            .seek(self.seek_from_start(self.core_length.try_into()?))
+        target_underlying
+            .seek(SeekFrom::End(0))
             .map_err(WriterError::IO)
             .map_err(Error::Writer)?;
 
         Ok(())
-    }
-
-    /// Seek from beginning wrapper
-    fn seek_from_start(&self, whence: u64) -> SeekFrom {
-        SeekFrom::Start(self.stream_start + whence)
     }
 }
 

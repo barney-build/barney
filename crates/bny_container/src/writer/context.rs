@@ -5,7 +5,7 @@
 
 use std::io::{self, Write};
 
-use crate::{DirectoryEntry, Identity, WriterError};
+use crate::{BinaryWriter, DirectoryEntry, Identity, WriterError};
 use zerocopy::{U32, U64};
 
 mod private {
@@ -19,37 +19,35 @@ pub trait ContainerWriteContext: private::Sealed {
 /// A write context is more of a token API that can only be instantiated
 /// and owned by the container creation and is passed as a checking/limited
 /// window to payload / blob implementations
-pub struct WriteContext<'a, W>
-where
-    W: io::Write + io::Seek,
-{
+pub struct WriteContext<'a> {
     hasher: blake3::Hasher,
-    written: usize,
-    target: &'a mut W,
+    written: u64,
+    target: &'a mut dyn BinaryWriter,
     start: u64,
 }
 
-impl<W> private::Sealed for WriteContext<'_, W> where W: io::Write + io::Seek {}
+impl private::Sealed for WriteContext<'_> {}
 
-impl<W> ContainerWriteContext for WriteContext<'_, W>
-where
-    W: io::Write + io::Seek,
-{
+impl ContainerWriteContext for WriteContext<'_> {
     fn write_bytes(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.write(bytes)
+        self.write_all(bytes)?;
+        Ok(bytes.len())
     }
 }
 
-impl<W> io::Write for WriteContext<'_, W>
-where
-    W: io::Write + io::Seek,
-{
+impl io::Write for WriteContext<'_> {
     /// Write and update blake3 digest
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.target.write_all(buf)?;
-        self.written += buf.len();
-        self.hasher.update(buf);
-        Ok(buf.len())
+        let many = self.target.write(buf)?;
+        let n_elems = many
+            .try_into()
+            .map_err(|_| io::Error::from(io::ErrorKind::FileTooLarge))?;
+        self.written = self
+            .written
+            .checked_add(n_elems)
+            .ok_or(io::ErrorKind::FileTooLarge)?;
+        self.hasher.update(&buf[..many]);
+        Ok(many)
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -59,11 +57,8 @@ where
     }
 }
 
-impl<'a, W> WriteContext<'a, W>
-where
-    W: io::Write + io::Seek,
-{
-    pub(super) fn new(target: &'a mut W, start_pos: u64) -> Self {
+impl<'a> WriteContext<'a> {
+    pub(super) fn new(target: &'a mut dyn BinaryWriter, start_pos: u64) -> Self {
         Self {
             hasher: blake3::Hasher::new(),
             written: 0,
@@ -82,7 +77,7 @@ where
         let entry = DirectoryEntry {
             digest: hash.into(),
             offset: U64::new(self.start),
-            length: U64::new(self.written.try_into()?),
+            length: U64::new(self.written),
             version: U32::new(version),
             identity,
             flags: U32::new(0),

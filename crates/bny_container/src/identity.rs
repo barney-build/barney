@@ -18,9 +18,6 @@ pub mod reserved {
     pub const WILDCARD: u32 = 0xFFFF_FFFF;
 }
 
-/// Placeholder identity to ensure nobody loads broken files.
-pub const IDENTITY_BACKPATCHING: Identity = Identity::new(0x0000_0000, 0x0000_0000);
-
 /// Vendor class matching on identities
 #[derive(Debug)]
 pub enum VendorClass {
