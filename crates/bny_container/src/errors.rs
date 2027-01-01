@@ -4,13 +4,59 @@
 //! Barney container file header
 
 use std::{
-    fmt::{self, Display},
+    error,
+    fmt::{self, Debug, Display},
     num::TryFromIntError,
 };
 
 use thiserror::Error;
+use zerocopy::{TryCastError, TryFromBytes};
 
-use crate::{Identity, ReaderError, WriterError};
+use crate::{
+    BlobDirectory, Header, Identity, PayloadDirectory, Provenance, ReaderError, WriterError,
+};
+
+#[derive(Debug)]
+pub struct TypedReadError<T>
+where
+    T: ?Sized + TryFromBytes + Debug,
+{
+    err: TryCastError<(), T>,
+}
+
+impl<T> Display for TypedReadError<T>
+where
+    T: ?Sized + TryFromBytes + Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.err {
+            zerocopy::ConvertError::Alignment(a) => a.fmt(f),
+            zerocopy::ConvertError::Size(sz) => sz.fmt(f),
+            zerocopy::ConvertError::Validity(v) => v.fmt(f),
+        }
+    }
+}
+
+impl<T> error::Error for TypedReadError<T> where T: ?Sized + TryFromBytes + Debug {}
+
+pub trait AsTypedReadError<'a, T>
+where
+    T: ?Sized + TryFromBytes + Debug,
+{
+    fn as_typed_read_error(self) -> Result<&'a T, TypedReadError<T>>;
+}
+
+impl<'a, T> AsTypedReadError<'a, T> for Result<(&'a T, &'a [u8]), TryCastError<&'a [u8], T>>
+where
+    T: ?Sized + TryFromBytes + Debug,
+{
+    fn as_typed_read_error(self) -> Result<&'a T, TypedReadError<T>> {
+        self.map_err(|e| TypedReadError {
+            err: e.map_src(drop),
+        })
+        .map(|(a, _)| a)
+    }
+}
 
 /// Simplistic payload vs blob differentiation
 #[repr(u8)]
@@ -70,30 +116,40 @@ pub enum SchemaError {
         occurrence: usize,
         kind: EntryKind,
     },
+
+    /// extreme schema cases like checked_sub bork
+    #[error("file beyond usability limits")]
+    Hosed,
 }
 
 #[derive(Debug, Error)]
 pub enum Error {
     #[error("failed to read header")]
-    HeaderError,
+    InvalidHeader(#[from] TypedReadError<Header>),
 
-    #[error("invalid magic")]
-    InvalidMagic,
+    #[error("failed to read provenance")]
+    InvalidProvenance(#[from] TypedReadError<Provenance>),
 
-    #[error("error reading digest")]
-    ProvenanceError,
+    #[error("failed to read payload directory")]
+    InvalidPayloadDirectory(#[from] TypedReadError<PayloadDirectory>),
 
-    #[error("error reading payload descriptors")]
-    PayloadError,
+    #[error("failed to read blob directory")]
+    InvalidBlobDirectory(#[from] TypedReadError<BlobDirectory>),
 
-    #[error("error reading blob descriptors")]
-    BlobError,
+    #[error("expected magic `{expected:?}`, got `{encountered:?}`")]
+    InvalidMagic {
+        expected: [u8; 8],
+        encountered: [u8; 8],
+    },
 
     #[error("out of range")]
     RangeError,
 
     #[error(transparent)]
     InvalidNumeric(#[from] TryFromIntError),
+
+    #[error("core length reported as {expected} but calculated to {encountered}")]
+    InvalidCoreLength { expected: u64, encountered: u64 },
 
     #[error("reader: {0}")]
     Reader(#[from] ReaderError),

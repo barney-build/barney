@@ -5,7 +5,7 @@
 
 use zerocopy::{Immutable, IntoBytes, KnownLayout, LittleEndian, TryFromBytes, U32, U64};
 
-use crate::{Error, Identity};
+use crate::Identity;
 
 /// Explicit magic for compiled bny files
 pub const MAGIC: [u8; 8] = *b"BARNEY\0\0";
@@ -60,12 +60,10 @@ impl Header {
             provenance_offset: U64::new(0),
         }
     }
-    pub fn validate(&self) -> Result<(), Error> {
-        if self.magic != MAGIC {
-            Err(Error::InvalidMagic)
-        } else {
-            Ok(())
-        }
+
+    /// Returns the magic field
+    pub fn magic(&self) -> &[u8; 8] {
+        &self.magic
     }
 
     /// Returns the core length
@@ -106,7 +104,7 @@ impl Header {
 
     /// Returns the header assigned identity
     pub fn identity(&self) -> Identity {
-        self.identity.clone()
+        self.identity
     }
 
     /// Retrieve the version

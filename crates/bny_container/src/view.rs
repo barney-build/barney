@@ -9,8 +9,10 @@ use zerocopy::TryFromBytes;
 
 use crate::{
     BlobDirectory, DirectoryEntry, Error, Header, Identity, PayloadDirectory, PayloadSchema,
-    Provenance,
+    Provenance, validate,
 };
+
+use crate::AsTypedReadError;
 
 #[derive(Debug, Error)]
 pub enum ReaderError {
@@ -51,27 +53,20 @@ impl<'a> ContainerView<'a> {
     /// Construct new view from the parent's storage
     pub(crate) fn new<'b>(bytes: &'b [u8]) -> Result<ContainerView<'b>, Error> {
         // Grab header + digest
-        let (header, _) = Header::try_ref_from_prefix(bytes).map_err(|_| Error::HeaderError)?;
+        let header = Header::try_ref_from_prefix(bytes).as_typed_read_error()?;
 
-        // Verify magic
-        header.validate()?;
-
-        // Validate core length
-        let core_length = usize::try_from(header.core_length()).map_err(|_| Error::RangeError)?;
-        if core_length > bytes.len() {
-            return Err(Error::RangeError);
-        }
+        validate::envelope(header, bytes.len().try_into()?)?;
 
         let provenance = if let Some(provenance) = header.provenance_offset() {
             let len = u64::try_from(size_of::<Provenance>()).map_err(|_| Error::RangeError)?;
 
-            let prov = Provenance::try_ref_from_bytes(Self::region(
+            let prov = Provenance::try_ref_from_prefix(Self::region(
                 bytes,
                 provenance,
                 len,
                 header.core_length(),
             )?)
-            .map_err(|_| Error::ProvenanceError)?;
+            .as_typed_read_error()?;
             Some(prov)
         } else {
             None
@@ -85,7 +80,7 @@ impl<'a> ContainerView<'a> {
             .try_into()
             .map_err(|_| Error::RangeError)?;
 
-        let (payload_directory, _) = PayloadDirectory::try_ref_from_prefix_with_elems(
+        let payload_directory = PayloadDirectory::try_ref_from_prefix_with_elems(
             Self::region(
                 bytes,
                 header.payloads_offset(),
@@ -94,7 +89,7 @@ impl<'a> ContainerView<'a> {
             )?,
             num_payloads,
         )
-        .map_err(|_| Error::PayloadError)?;
+        .as_typed_read_error()?;
 
         let num_blobs = usize::try_from(header.num_blobs()).map_err(|_| Error::RangeError)?;
         let blob_table_size: u64 = num_blobs
@@ -103,7 +98,7 @@ impl<'a> ContainerView<'a> {
             .try_into()
             .map_err(|_| Error::RangeError)?;
 
-        let (blob_directory, _) = BlobDirectory::try_ref_from_prefix_with_elems(
+        let blob_directory = BlobDirectory::try_ref_from_prefix_with_elems(
             Self::region(
                 bytes,
                 header.blobs_offset(),
@@ -112,7 +107,7 @@ impl<'a> ContainerView<'a> {
             )?,
             num_blobs,
         )
-        .map_err(|_| Error::BlobError)?;
+        .as_typed_read_error()?;
 
         Ok(ContainerView {
             header,

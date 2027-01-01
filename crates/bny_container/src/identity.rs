@@ -62,8 +62,8 @@ impl From<u32> for VendorClass {
 #[repr(C)]
 #[derive(
     Debug,
+    Copy,
     Clone,
-    //Copy,
     Immutable,
     KnownLayout,
     IntoBytes,

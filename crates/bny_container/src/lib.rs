@@ -27,6 +27,8 @@ pub use provenance::*;
 mod schema;
 pub use schema::*;
 
+pub mod validate;
+
 mod view;
 pub use view::*;
 

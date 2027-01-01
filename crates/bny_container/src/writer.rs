@@ -26,8 +26,8 @@ use std::{
 };
 
 use crate::{
-    ContainerSchema, DirectoryEntry, EntryKind, Header, Identity, PayloadSchema, PayloadWriter,
-    SchemaError,
+    ContainerSchema, DirectoryEntry, Error, Header, Identity, PayloadSchema, PayloadWriter,
+    validate,
 };
 use thiserror::Error;
 use zerocopy::{IntoBytes, U32, U64};
@@ -80,9 +80,6 @@ pub enum WriterError {
 
     #[error("invalid range")]
     Range,
-
-    #[error("schema: {0}")]
-    Schema(#[from] SchemaError),
 }
 
 impl<'a, S: ContainerSchema> WriteBuilder<'a, S> {
@@ -97,52 +94,21 @@ impl<'a, S: ContainerSchema> WriteBuilder<'a, S> {
     }
 
     /// Finish and try to construct the new writer
-    pub fn finish(self) -> Result<Writer<'a, S>, WriterError> {
+    pub fn finish(self) -> Result<Writer<'a, S>, Error> {
         Writer::new(self.payloads)
     }
 }
 
 impl<'a, S: ContainerSchema> Writer<'a, S> {
-    fn new(payloads: Vec<PendingPayload<'a>>) -> Result<Self, WriterError> {
+    fn new(payloads: Vec<PendingPayload<'a>>) -> Result<Self, Error> {
         let mut header = Header::new(S::VERSION, S::IDENTITY);
         header.num_payloads = U32::new(payloads.len().try_into()?);
 
-        // Weed out illegal payloads
-        for (position, identity) in payloads.iter().map(|p| &p.identity).enumerate() {
-            match S::PAYLOADS.contains(identity) {
-                true => continue,
-                false => {
-                    return Err(WriterError::Schema(SchemaError::IllegalEntry {
-                        schema: S::ID,
-                        position,
-                        identity: identity.clone(),
-                        kind: EntryKind::Payload,
-                    }));
-                }
-            }
-        }
+        // In case we ever add specifics to the validation make sure we don't drift!
+        validate::header::<S>(&header)?;
 
-        // weed out missing/dupes etc
-        for identity in S::PAYLOADS.iter() {
-            match payloads.iter().filter(|p| p.identity == *identity).count() {
-                0 => {
-                    return Err(WriterError::Schema(SchemaError::MissingEntry {
-                        schema: S::ID,
-                        identity: identity.clone(),
-                        kind: EntryKind::Payload,
-                    }));
-                }
-                1 => continue,
-                many => {
-                    return Err(WriterError::Schema(SchemaError::DuplicateEntry {
-                        schema: S::ID,
-                        identity: identity.clone(),
-                        occurrence: many,
-                        kind: EntryKind::Payload,
-                    }));
-                }
-            }
-        }
+        // Validate the payload set
+        validate::payloads::<S, _>(payloads.iter().map(|p| &p.identity))?;
 
         Ok(Self {
             header,
@@ -154,21 +120,21 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
     }
 
     /// reserve directory entries for later backpatching
-    fn reserve_entries<'p, W, I>(
-        &mut self,
-        target: &'p mut W,
-        entries: I,
-    ) -> Result<(), WriterError>
+    fn reserve_entries<'p, W, I>(&mut self, target: &'p mut W, entries: I) -> Result<(), Error>
     where
         W: io::Write + io::Seek,
         I: Iterator<Item = &'p PendingPayload<'p>>,
     {
         for _ in entries {
-            target.write_all(DirectoryEntry::backpatching().as_bytes())?;
+            target
+                .write_all(DirectoryEntry::backpatching().as_bytes())
+                .map_err(WriterError::IO)
+                .map_err(Error::Writer)?;
             self.core_length = self
                 .core_length
                 .checked_add(size_of::<DirectoryEntry>())
-                .ok_or(WriterError::Range)?;
+                .ok_or(WriterError::Range)
+                .map_err(Error::Writer)?;
         }
 
         Ok(())
@@ -180,19 +146,27 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
         &mut self,
         target: &'p mut W,
         entries: I,
-    ) -> Result<Vec<DirectoryEntry>, WriterError>
+    ) -> Result<Vec<DirectoryEntry>, Error>
     where
         W: io::Write + io::Seek,
         I: Iterator<Item = &'p PendingPayload<'p>>,
     {
         let mut resolved = vec![];
         for entry in entries {
-            let start_pos = target.stream_position()?;
+            let start_pos = target
+                .stream_position()
+                .map_err(WriterError::IO)
+                .map_err(Error::Writer)?;
 
             let mut ctx = WriteContext::new(target, start_pos);
-            entry.writer.as_ref().write(&mut ctx)?;
+            entry
+                .writer
+                .as_ref()
+                .write(&mut ctx)
+                .map_err(WriterError::IO)
+                .map_err(Error::Writer)?;
 
-            resolved.push(ctx.finalize(entry.version, entry.identity.clone())?);
+            resolved.push(ctx.finalize(entry.version, entry.identity)?);
         }
 
         Ok(resolved)
@@ -204,14 +178,20 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
         target: &'p mut W,
         start_offset: usize,
         entries: I,
-    ) -> Result<(), WriterError>
+    ) -> Result<(), Error>
     where
         W: io::Write + io::Seek,
         I: Iterator<Item = &'p DirectoryEntry>,
     {
-        target.seek(SeekFrom::Start(start_offset.try_into()?))?;
+        target
+            .seek(SeekFrom::Start(start_offset.try_into()?))
+            .map_err(WriterError::IO)
+            .map_err(Error::Writer)?;
         for item in entries {
-            target.write_all(item.as_bytes())?;
+            target
+                .write_all(item.as_bytes())
+                .map_err(WriterError::IO)
+                .map_err(Error::Writer)?;
 
             self.core_length = self
                 .core_length
@@ -223,27 +203,36 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
     }
 
     /// Finish/seal the header and write it
-    fn finish_header<W>(&mut self, target: &mut W) -> Result<(), WriterError>
+    fn finish_header<W>(&mut self, target: &mut W) -> Result<(), Error>
     where
         W: io::Write + io::Seek,
     {
-        target.seek(SeekFrom::Start(0))?;
+        target
+            .seek(SeekFrom::Start(0))
+            .map_err(WriterError::IO)
+            .map_err(Error::Writer)?;
 
         // Map logical sizing
         self.header.payloads_offset = U64::new(self.payloads_start.try_into()?);
         self.header.core_length = U64::new(self.core_length.try_into()?);
-        target.write_all(self.header.as_bytes())?;
+        target
+            .write_all(self.header.as_bytes())
+            .map_err(WriterError::IO)
+            .map_err(Error::Writer)?;
 
         Ok(())
     }
 
     /// Perform all writing and consume the writer
-    pub fn write<W>(mut self, target: &mut W) -> Result<(), WriterError>
+    pub fn write<W>(mut self, target: &mut W) -> Result<(), Error>
     where
         W: io::Write + io::Seek,
     {
         // Begin envelope with standard header
-        target.write_all(self.header.as_bytes())?;
+        target
+            .write_all(self.header.as_bytes())
+            .map_err(WriterError::IO)
+            .map_err(Error::Writer)?;
         let ip = size_of::<Header>();
         self.core_length = ip;
 
@@ -263,9 +252,15 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
         // Finish up the header itself
         self.finish_header(target)?;
 
-        target.flush()?;
+        target
+            .flush()
+            .map_err(WriterError::IO)
+            .map_err(Error::Writer)?;
 
-        target.seek(SeekFrom::Start(0))?;
+        target
+            .seek(SeekFrom::Start(0))
+            .map_err(WriterError::IO)
+            .map_err(Error::Writer)?;
 
         Ok(())
     }
