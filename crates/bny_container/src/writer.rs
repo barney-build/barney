@@ -26,7 +26,7 @@ use std::{
 };
 
 use crate::{
-    ContainerSchema, DirectoryEntry, Error, Header, Identity, PayloadSchema, PayloadWriter,
+    ContainerSchema, DirectoryEntry, Error, Header, Identity, PayloadSchema, PayloadWriter, header,
     validate,
 };
 use thiserror::Error;
@@ -102,10 +102,8 @@ impl<'a, S: ContainerSchema> WriteBuilder<'a, S> {
 impl<'a, S: ContainerSchema> Writer<'a, S> {
     fn new(payloads: Vec<PendingPayload<'a>>) -> Result<Self, Error> {
         let mut header = Header::new(S::VERSION, S::IDENTITY);
+        header.magic = header::MAGIC_BACKPATCHING;
         header.num_payloads = U32::new(payloads.len().try_into()?);
-
-        // In case we ever add specifics to the validation make sure we don't drift!
-        validate::header::<S>(&header)?;
 
         // Validate the payload set
         validate::payloads::<S, _>(payloads.iter().map(|p| &p.identity))?;
@@ -213,8 +211,14 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
             .map_err(Error::Writer)?;
 
         // Map logical sizing
+        self.header.magic = header::MAGIC;
         self.header.payloads_offset = U64::new(self.payloads_start.try_into()?);
         self.header.core_length = U64::new(self.core_length.try_into()?);
+
+        // In case we ever add specifics to the validation make sure we don't drift!
+        validate::envelope(&self.header, self.header.core_length())?;
+        validate::header::<S>(&self.header)?;
+
         target
             .write_all(self.header.as_bytes())
             .map_err(WriterError::IO)

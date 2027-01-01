@@ -39,18 +39,18 @@ where
 
 impl<T> error::Error for TypedReadError<T> where T: ?Sized + TryFromBytes + Debug {}
 
-pub trait AsTypedReadError<'a, T>
+pub trait IntoTypedReadError<'a, T>
 where
     T: ?Sized + TryFromBytes + Debug,
 {
-    fn as_typed_read_error(self) -> Result<&'a T, TypedReadError<T>>;
+    fn into_typed_read_error(self) -> Result<&'a T, TypedReadError<T>>;
 }
 
-impl<'a, T> AsTypedReadError<'a, T> for Result<(&'a T, &'a [u8]), TryCastError<&'a [u8], T>>
+impl<'a, T> IntoTypedReadError<'a, T> for Result<(&'a T, &'a [u8]), TryCastError<&'a [u8], T>>
 where
     T: ?Sized + TryFromBytes + Debug,
 {
-    fn as_typed_read_error(self) -> Result<&'a T, TypedReadError<T>> {
+    fn into_typed_read_error(self) -> Result<&'a T, TypedReadError<T>> {
         self.map_err(|e| TypedReadError {
             err: e.map_src(drop),
         })

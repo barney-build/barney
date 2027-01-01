@@ -10,6 +10,9 @@ use crate::Identity;
 /// Explicit magic for compiled bny files
 pub const MAGIC: [u8; 8] = *b"BARNEY\0\0";
 
+/// Default backpatch magic :P
+pub const MAGIC_BACKPATCHING: [u8; 8] = *b"INVALID\0";
+
 /// Explicit version
 pub const CURRENT_VERSION: u32 = 1;
 
@@ -18,7 +21,7 @@ pub const CURRENT_VERSION: u32 = 1;
 #[derive(Debug, Clone, Immutable, KnownLayout, TryFromBytes, IntoBytes)]
 pub struct Header {
     /// Expects to be `BARNEY\0\0`
-    magic: [u8; 8],
+    pub(crate) magic: [u8; 8],
 
     /// explicit format version
     version: U32<LittleEndian>,

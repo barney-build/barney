@@ -12,7 +12,7 @@ use crate::{
     Provenance, validate,
 };
 
-use crate::AsTypedReadError;
+use crate::IntoTypedReadError;
 
 #[derive(Debug, Error)]
 pub enum ReaderError {
@@ -53,7 +53,7 @@ impl<'a> ContainerView<'a> {
     /// Construct new view from the parent's storage
     pub(crate) fn new<'b>(bytes: &'b [u8]) -> Result<ContainerView<'b>, Error> {
         // Grab header + digest
-        let header = Header::try_ref_from_prefix(bytes).as_typed_read_error()?;
+        let header = Header::try_ref_from_prefix(bytes).into_typed_read_error()?;
 
         validate::envelope(header, bytes.len().try_into()?)?;
 
@@ -66,7 +66,7 @@ impl<'a> ContainerView<'a> {
                 len,
                 header.core_length(),
             )?)
-            .as_typed_read_error()?;
+            .into_typed_read_error()?;
             Some(prov)
         } else {
             None
@@ -89,7 +89,7 @@ impl<'a> ContainerView<'a> {
             )?,
             num_payloads,
         )
-        .as_typed_read_error()?;
+        .into_typed_read_error()?;
 
         let num_blobs = usize::try_from(header.num_blobs()).map_err(|_| Error::RangeError)?;
         let blob_table_size: u64 = num_blobs
@@ -107,7 +107,7 @@ impl<'a> ContainerView<'a> {
             )?,
             num_blobs,
         )
-        .as_typed_read_error()?;
+        .into_typed_read_error()?;
 
         Ok(ContainerView {
             header,
