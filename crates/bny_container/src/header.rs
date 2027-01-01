@@ -34,7 +34,7 @@ pub struct Header {
     pub(crate) num_payloads: U32<LittleEndian>,
 
     /// Blob storage
-    blobs_offset: U64<LittleEndian>,
+    pub(crate) blobs_offset: U64<LittleEndian>,
     pub(crate) num_blobs: U32<LittleEndian>,
 
     /// Length of core addressable file

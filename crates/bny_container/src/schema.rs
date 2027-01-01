@@ -5,7 +5,7 @@
 
 use std::io;
 
-use crate::{ContainerView, Error, Identity, PayloadView, PayloadWriteContext};
+use crate::{BlobView, ContainerView, ContainerWriteContext, Error, Identity, PayloadView};
 
 /// Compliant schemas
 pub trait ContainerSchema {
@@ -31,8 +31,8 @@ pub trait ContainerSchema {
     fn open<'a>(container: ContainerView<'a>) -> Result<Self::View<'a>, Error>;
 }
 
-pub trait PayloadWriter {
-    fn write(&self, context: &mut dyn PayloadWriteContext) -> io::Result<usize>;
+pub trait SchemaDataWriter {
+    fn write(&self, context: &mut dyn ContainerWriteContext) -> io::Result<usize>;
 }
 
 /// Compositional payload schemas
@@ -47,4 +47,18 @@ pub trait PayloadSchema {
     type View<'a>;
 
     fn open<'a>(payload: PayloadView<'a>) -> Result<Self::View<'a>, Error>;
+}
+
+/// Compositional blob schemas (same as blob basically but strong types..)
+pub trait BlobSchema {
+    const IDENTITY: Identity;
+
+    const ID: &'static str;
+
+    /// Expected matching version
+    const VERSION: u32;
+
+    type View<'a>;
+
+    fn open<'a>(blob: BlobView<'a>) -> Result<Self::View<'a>, Error>;
 }

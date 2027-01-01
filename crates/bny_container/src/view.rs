@@ -162,13 +162,13 @@ impl<'a> ContainerView<'a> {
     }
 }
 
-pub struct PayloadView<'a> {
+pub struct DataView<'a> {
     entry: &'a DirectoryEntry,
     data: &'a [u8],
 }
 
-impl<'a> PayloadView<'a> {
-    fn open(entry: &'a DirectoryEntry, data: &'a [u8]) -> PayloadView<'a> {
+impl<'a> DataView<'a> {
+    fn open(entry: &'a DirectoryEntry, data: &'a [u8]) -> DataView<'a> {
         Self { entry, data }
     }
 
@@ -182,3 +182,6 @@ impl<'a> PayloadView<'a> {
         self.entry
     }
 }
+
+pub type PayloadView<'a> = DataView<'a>;
+pub type BlobView<'a> = DataView<'a>;

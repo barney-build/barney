@@ -12,7 +12,7 @@ mod private {
     pub trait Sealed {}
 }
 
-pub trait PayloadWriteContext: private::Sealed {
+pub trait ContainerWriteContext: private::Sealed {
     fn write_bytes(&mut self, bytes: &[u8]) -> io::Result<usize>;
 }
 
@@ -31,7 +31,7 @@ where
 
 impl<W> private::Sealed for WriteContext<'_, W> where W: io::Write + io::Seek {}
 
-impl<W> PayloadWriteContext for WriteContext<'_, W>
+impl<W> ContainerWriteContext for WriteContext<'_, W>
 where
     W: io::Write + io::Seek,
 {

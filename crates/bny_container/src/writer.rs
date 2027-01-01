@@ -19,42 +19,46 @@
 //! and then filled in once known and verified.
 
 use std::{
-    io::{self, SeekFrom},
+    io::{self, BufWriter, Seek, SeekFrom, Write},
     marker::PhantomData,
     mem,
     num::TryFromIntError,
 };
 
 use crate::{
-    ContainerSchema, DirectoryEntry, Error, Header, Identity, PayloadSchema, PayloadWriter, header,
-    validate,
+    BlobSchema, ContainerSchema, DirectoryEntry, Error, Header, Identity, PayloadSchema,
+    SchemaDataWriter, header, validate,
 };
 use thiserror::Error;
 use zerocopy::{IntoBytes, U32, U64};
 
 mod context;
-pub use context::{PayloadWriteContext, WriteContext};
+pub use context::{ContainerWriteContext, WriteContext};
 
 /// Writer for barney container files
 pub struct Writer<'a, S: ContainerSchema> {
     phantom: PhantomData<fn() -> S>,
     header: Header,
-    payloads: Vec<PendingPayload<'a>>,
+    payloads: Vec<PendingSchemaData<'a>>,
+    blobs: Vec<PendingSchemaData<'a>>,
     core_length: usize,
     payloads_start: usize,
+    blobs_start: usize,
+    stream_start: u64,
 }
 
 /// Builder pattern to create a valid writer
 pub struct WriteBuilder<'a, S: ContainerSchema> {
     phantom: PhantomData<fn() -> S>,
-    payloads: Vec<PendingPayload<'a>>,
+    payloads: Vec<PendingSchemaData<'a>>,
+    blobs: Vec<PendingSchemaData<'a>>,
 }
 
-/// Internal book-keeping for upcoming payloads
-struct PendingPayload<'a> {
+/// Internal book-keeping for upcoming payloads + blobs
+struct PendingSchemaData<'a> {
     identity: Identity,
     version: u32,
-    writer: Box<dyn PayloadWriter + 'a>,
+    writer: Box<dyn SchemaDataWriter + 'a>,
 }
 
 /// Begin building a writer
@@ -62,6 +66,7 @@ pub fn build<'a, S: ContainerSchema>() -> WriteBuilder<'a, S> {
     WriteBuilder {
         phantom: PhantomData {},
         payloads: Vec::new(),
+        blobs: Vec::new(),
     }
 }
 
@@ -84,8 +89,8 @@ pub enum WriterError {
 
 impl<'a, S: ContainerSchema> WriteBuilder<'a, S> {
     /// Add a payload
-    pub fn with_payload<W: PayloadWriter + PayloadSchema + 'a>(mut self, payload: W) -> Self {
-        self.payloads.push(PendingPayload {
+    pub fn with_payload<W: SchemaDataWriter + PayloadSchema + 'a>(mut self, payload: W) -> Self {
+        self.payloads.push(PendingSchemaData {
             identity: W::IDENTITY,
             version: W::VERSION,
             writer: Box::new(payload),
@@ -93,27 +98,44 @@ impl<'a, S: ContainerSchema> WriteBuilder<'a, S> {
         self
     }
 
+    /// Add a blob
+    pub fn with_blob<W: SchemaDataWriter + BlobSchema + 'a>(mut self, blob: W) -> Self {
+        self.blobs.push(PendingSchemaData {
+            identity: W::IDENTITY,
+            version: W::VERSION,
+            writer: Box::new(blob),
+        });
+        self
+    }
+
     /// Finish and try to construct the new writer
     pub fn finish(self) -> Result<Writer<'a, S>, Error> {
-        Writer::new(self.payloads)
+        Writer::new(self.payloads, self.blobs)
     }
 }
 
 impl<'a, S: ContainerSchema> Writer<'a, S> {
-    fn new(payloads: Vec<PendingPayload<'a>>) -> Result<Self, Error> {
+    fn new(
+        payloads: Vec<PendingSchemaData<'a>>,
+        blobs: Vec<PendingSchemaData<'a>>,
+    ) -> Result<Self, Error> {
         let mut header = Header::new(S::VERSION, S::IDENTITY);
         header.magic = header::MAGIC_BACKPATCHING;
         header.num_payloads = U32::new(payloads.len().try_into()?);
 
         // Validate the payload set
         validate::payloads::<S, _>(payloads.iter().map(|p| &p.identity))?;
+        validate::blobs::<S, _>(blobs.iter().map(|b| &b.identity))?;
 
         Ok(Self {
+            stream_start: 0,
             header,
             phantom: PhantomData,
             payloads,
+            blobs,
             core_length: 0,
             payloads_start: 0,
+            blobs_start: 0,
         })
     }
 
@@ -121,7 +143,7 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
     fn reserve_entries<'p, W, I>(&mut self, target: &'p mut W, entries: I) -> Result<(), Error>
     where
         W: io::Write + io::Seek,
-        I: Iterator<Item = &'p PendingPayload<'p>>,
+        I: Iterator<Item = &'p PendingSchemaData<'p>>,
     {
         for _ in entries {
             target
@@ -147,7 +169,7 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
     ) -> Result<Vec<DirectoryEntry>, Error>
     where
         W: io::Write + io::Seek,
-        I: Iterator<Item = &'p PendingPayload<'p>>,
+        I: Iterator<Item = &'p PendingSchemaData<'p>>,
     {
         let mut resolved = vec![];
         for entry in entries {
@@ -182,7 +204,7 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
         I: Iterator<Item = &'p DirectoryEntry>,
     {
         target
-            .seek(SeekFrom::Start(start_offset.try_into()?))
+            .seek(self.seek_from_start(start_offset.try_into()?))
             .map_err(WriterError::IO)
             .map_err(Error::Writer)?;
         for item in entries {
@@ -206,13 +228,14 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
         W: io::Write + io::Seek,
     {
         target
-            .seek(SeekFrom::Start(0))
+            .seek(self.seek_from_start(0))
             .map_err(WriterError::IO)
             .map_err(Error::Writer)?;
 
         // Map logical sizing
         self.header.magic = header::MAGIC;
         self.header.payloads_offset = U64::new(self.payloads_start.try_into()?);
+        self.header.blobs_offset = U64::new(self.blobs_start.try_into()?);
         self.header.core_length = U64::new(self.core_length.try_into()?);
 
         // In case we ever add specifics to the validation make sure we don't drift!
@@ -228,10 +251,18 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
     }
 
     /// Perform all writing and consume the writer
-    pub fn write<W>(mut self, target: &mut W) -> Result<(), Error>
+    pub fn write<W>(mut self, target_underlying: &mut W) -> Result<(), Error>
     where
         W: io::Write + io::Seek,
     {
+        let mut target = BufWriter::new(target_underlying);
+
+        // record our initial start point
+        self.stream_start = target
+            .stream_position()
+            .map_err(WriterError::IO)
+            .map_err(Error::Writer)?;
+
         // Begin envelope with standard header
         target
             .write_all(self.header.as_bytes())
@@ -244,17 +275,28 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
         let payloads = mem::take(&mut self.payloads);
         // Record payload directory start
         self.payloads_start = ip;
-        self.reserve_entries(target, payloads.iter())?;
+        self.reserve_entries(&mut target, payloads.iter())?;
 
-        // emit all entries now
-        let payload_entries = self.emit_entries(target, payloads.iter())?;
+        // likewise blobs
+        let blobs = mem::take(&mut self.blobs);
+        self.blobs_start = self.core_length;
+        self.reserve_entries(&mut target, blobs.iter())?;
+
+        // write all payloads
+        let payload_entries = self.emit_entries(&mut target, payloads.iter())?;
         self.payloads = payloads;
 
-        // Emit the payload directory
-        self.emit_directory(target, self.payloads_start, payload_entries.iter())?;
+        let blob_entries = self.emit_entries(&mut target, blobs.iter())?;
+        self.blobs = blobs;
+
+        // rewrite payload directory
+        self.emit_directory(&mut target, self.payloads_start, payload_entries.iter())?;
+
+        // rewrite blob directory
+        self.emit_directory(&mut target, self.blobs_start, blob_entries.iter())?;
 
         // Finish up the header itself
-        self.finish_header(target)?;
+        self.finish_header(&mut target)?;
 
         target
             .flush()
@@ -262,11 +304,16 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
             .map_err(Error::Writer)?;
 
         target
-            .seek(SeekFrom::Start(0))
+            .seek(self.seek_from_start(self.core_length.try_into()?))
             .map_err(WriterError::IO)
             .map_err(Error::Writer)?;
 
         Ok(())
+    }
+
+    /// Seek from beginning wrapper
+    fn seek_from_start(&self, whence: u64) -> SeekFrom {
+        SeekFrom::Start(self.stream_start + whence)
     }
 }
 
@@ -275,8 +322,8 @@ mod tests {
     use std::io;
 
     use crate::{
-        Container, ContainerSchema, ContainerView, Identity, PayloadSchema, PayloadView,
-        PayloadWriteContext, PayloadWriter,
+        Container, ContainerSchema, ContainerView, ContainerWriteContext, Identity, PayloadSchema,
+        PayloadView, SchemaDataWriter,
     };
 
     struct PretendPackage {}
@@ -319,8 +366,8 @@ mod tests {
         data: &'a [u8],
     }
 
-    impl PayloadWriter for PretendPayload {
-        fn write(&self, context: &mut dyn PayloadWriteContext) -> io::Result<usize> {
+    impl SchemaDataWriter for PretendPayload {
+        fn write(&self, context: &mut dyn ContainerWriteContext) -> io::Result<usize> {
             context.write_bytes(self.message.as_bytes())
         }
     }
