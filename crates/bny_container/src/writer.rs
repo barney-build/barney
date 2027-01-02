@@ -80,6 +80,9 @@ pub enum WriterError {
     #[error("invalid writer")]
     InvalidWriter,
 
+    #[error("write stream start is not aligned")]
+    InvalidAlignment,
+
     #[error("io error: {0}")]
     IO(#[from] io::Error),
 
@@ -169,6 +172,10 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
         let mut writer =
             AlignedContainerWriter::new(target_underlying).map_err(WriterError::Stream)?;
 
+        if !writer.is_aligned() {
+            return Err(Error::Writer(WriterError::InvalidAlignment));
+        }
+
         // Reserve the header
         let header_range = writer
             .reserve(size_of::<Header>())
@@ -254,11 +261,11 @@ impl<'a, S: ContainerSchema> Writer<'a, S> {
 
 #[cfg(test)]
 mod tests {
-    use std::io;
+    use std::io::{self, Write};
 
     use crate::{
-        Container, ContainerSchema, ContainerView, ContainerWriteContext, Identity, PayloadSchema,
-        PayloadView, SchemaDataWriter,
+        Container, ContainerSchema, ContainerView, ContainerWriteContext, Error, Identity,
+        PayloadSchema, PayloadView, SchemaDataWriter, WriterError,
     };
 
     struct PretendPackage {}
@@ -366,5 +373,26 @@ mod tests {
             data,
             "Hello darkness my old friend :3 https://barney.build/ <3"
         );
+    }
+
+    #[test]
+    fn test_alignment_bork() {
+        let mut cursor: io::Cursor<Vec<u8>> = io::Cursor::new(Vec::<u8>::new());
+        cursor
+            .write_all(b"ALIGNED")
+            .expect("failed to poison alignment");
+
+        let writer = super::build::<PretendPackage>()
+            .with_payload(PretendPayload {
+                message: "This won't be seen".into(),
+            })
+            .finish()
+            .expect("failed to build writer")
+            .write(&mut cursor)
+            .expect_err("alignment not poisioned");
+        assert!(matches!(
+            writer,
+            Error::Writer(WriterError::InvalidAlignment)
+        ));
     }
 }

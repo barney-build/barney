@@ -128,11 +128,13 @@ pub fn extents<'a, I>(payloads: I, blobs: I) -> Result<(), Error>
 where
     I: Iterator<Item = &'a DirectoryEntry>,
 {
-    let all_data = payloads
+    let mut all_data = payloads
         .map(|p| (EntryKind::Payload, p))
-        .chain(blobs.map(|b| (EntryKind::Blob, b)));
+        .chain(blobs.map(|b| (EntryKind::Blob, b)))
+        .collect::<Vec<_>>();
+    all_data.sort_unstable_by_key(|(_, k)| k.offset.get());
 
-    let mut peeker = all_data.peekable();
+    let mut peeker = all_data.into_iter().peekable();
 
     while let Some((kind, entry)) = peeker.next() {
         let usable_end =
@@ -144,13 +146,13 @@ where
                     kind,
                 })?;
         if let Some((_, next)) = peeker.peek()
-            && usable_end >= next.offset()
+            && usable_end > next.offset()
         {
             return Err(Error::SectionOverlap {
                 kind,
                 offset_first: entry.offset(),
                 offset_second: next.offset(),
-                length_first: entry.offset(),
+                length_first: entry.length(),
                 identity_first: entry.identity(),
                 identity_second: next.identity(),
             });

@@ -40,8 +40,17 @@ pub trait BinaryWriter: io::Write {
     /// Return the view-specific logical position
     fn logical_position(&self) -> u64;
 
+    /// Determines if the initial stream position is aligned.
+    /// You can verify ongoing alignment issues by checking required_padding
+    /// is verifiably 0.
+    fn is_aligned(&self) -> bool;
+
+    /// Returns how much padding is required to restore alignment. If this value
+    /// is 0 then alignment is currently maintained.
+    fn required_padding(&self) -> u64;
+
     /// Return the absolute (stream) position
-    fn absolute_position(&self) -> u64;
+    fn absolute_position(&self) -> Result<u64, BinaryWriterError>;
 
     /// Write bytes at current position
     fn write_bytes(&mut self, bytes: &[u8]) -> Result<Range<u64>, BinaryWriterError>;
@@ -89,13 +98,6 @@ where
         Ok(size)
     }
 
-    /// Compute padding required from current position
-    #[inline]
-    pub fn required_padding(&self) -> u64 {
-        let missing = self.logical_position() & (ALIGN - 1);
-        if missing == 0 { 0 } else { ALIGN - missing }
-    }
-
     /// Write the required number of zeroes to fix alignment
     pub fn write_zeroes(&mut self, mut many: u64) -> Result<Range<u64>, BinaryWriterError> {
         let rng = self.compute_range(many.try_into()?)?;
@@ -113,12 +115,23 @@ impl<'a, const ALIGN: u64, W> BinaryWriter for AlignedBinaryWriter<'a, ALIGN, W>
 where
     W: io::Seek + io::Write,
 {
+    /// Compute padding required from current position
+    #[inline]
+    fn required_padding(&self) -> u64 {
+        let missing = self.logical_position() & (ALIGN - 1);
+        if missing == 0 { 0 } else { ALIGN - missing }
+    }
+
+    #[inline]
     fn logical_position(&self) -> u64 {
         self.position
     }
 
-    fn absolute_position(&self) -> u64 {
-        self.logical_start + self.position
+    #[inline]
+    fn absolute_position(&self) -> Result<u64, BinaryWriterError> {
+        self.logical_start
+            .checked_add(self.position)
+            .ok_or(BinaryWriterError::Overflow)
     }
 
     /// Write bytes, no alignment
@@ -130,11 +143,13 @@ where
     }
 
     /// Write leading zeroes up until the alignment barrier
+    #[inline]
     fn align_zeroed(&mut self) -> Result<Range<u64>, BinaryWriterError> {
         self.write_zeroes(self.required_padding())
     }
 
     /// Reserve by writing zeroes at current position, returning the range for it
+    #[inline]
     fn reserve(&mut self, many: usize) -> Result<Range<u64>, BinaryWriterError> {
         let size = self.write_zeroes(many.try_into()?)?;
         Ok(size)
@@ -164,9 +179,15 @@ where
             .write_all(what)
             .map_err(BinaryWriterError::WriteBytes)?;
         self.handle
-            .seek(io::SeekFrom::Start(self.absolute_position()))
+            .seek(io::SeekFrom::Start(self.absolute_position()?))
             .map_err(BinaryWriterError::Seek)?;
         Ok(())
+    }
+
+    /// Returns true only if initial alignment is perfect
+    #[inline]
+    fn is_aligned(&self) -> bool {
+        self.logical_start & (ALIGN - 1) == 0
     }
 }
 
